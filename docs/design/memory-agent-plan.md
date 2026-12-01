@@ -56,11 +56,11 @@ A rule-based facet splitter first (no model needed): date phrases and seasons �
 
 Twelve invented conversations over fourteen months: one project renamed mid-way, three people, a decision proposed by the assistant and later accepted by the user, one rejected, an idea that recurs four times in different words, a pasted block across threads, links to an invented repo and PR. Gold: for twenty half-memory cues, the expected candidate and the facets that should find it. Coordinated with the Thread Archive fixture work (private handoff HO-ANA-20261201-QJ67).
 
-## 7. Calls for Zach
+## 7. Calls for Zach (answered 2026-12-01)
 
-1. **Optional extras.** Step 2 adds `anamnesis[semantic]` (WordLlama, NumPy; fastembed as a second extra). The core stays dependency-free. Adding an optional dependency to project code is a decision; yes or no?
-2. **Seed aliases.** May the alias table start from a short list you write (renames, nicknames, project names), or should it be derived only?
-3. **Memory-poisoning gate.** The handoff cites trust-boundaries rows 27–28; the table on the records main ends at row 23 at this writing. Until those rows land, §4's wrapper and its test are what this plan treats as the gate.
+1. **Optional extras: yes.** [Zach, 12:03 CT] "The semantic add-on install, add those." Step 2 adds `anamnesis[semantic]` (WordLlama, NumPy) and `anamnesis[semantic-onnx]` (fastembed). The core stays dependency-free.
+2. **Aliases: derived, with an optional override.** [Zach, 12:03 CT] "The alias table, built from conversations, with optional override." The table is rebuilt from units (renames, nicknames, project names found in the text); an optional owner-written file in the instance adds, merges or suppresses aliases and wins over derived rows. Each alias row says whether it was derived (with the units that support it) or overridden.
+3. **Memory-poisoning gate: no call needed.** The rows the handoff cites are in the private records' pending trust-boundaries update (rows 27 and 28: archive content and session-start memory are data, and injected text in them must not come back as instructions). §4's wrapper and its test implement that rule here.
 
 ## 8. Dissent review (AGENTS.md Drift, five questions)
 
