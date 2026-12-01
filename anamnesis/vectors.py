@@ -8,7 +8,10 @@ Reviewer guide:
 - Speaker and role is a partition, not a separate index (plan §2.1): `role="user"` searches only the
   user's turns, `role="reply"` only assistant turns, `None` all of them. Model text is never mixed into
   a user-only search.
-- `add` skips a unit whose `content_hash` already has a vector for this model, so re-adding is cheap.
+- `add` skips a unit whose `content_hash` already has a vector for this model, so re-adding is cheap;
+  when one unit id occurs twice in the input, the last occurrence wins (as in `MessageIndex.add`).
+- A search uses a vector only when its `content_hash` matches the unit's current text; a stale vector
+  (the unit's text changed and this model wasn't re-run) is ignored, not scored against new text.
 - Search is exact cosine over float32 blobs: NumPy when it is installed (the embedders need it anyway),
   pure Python otherwise. Both give the same ranking (tests check). No FAISS or sqlite-vec.
 """
@@ -93,18 +96,23 @@ class VectorIndex:
         """Embed every unit with text that has no vector for this model and content. Returns vectors written.
 
         Units must already be in the `MessageIndex` (search joins on it for text and metadata)."""
-        todo = []
+        # The last occurrence of a unit id wins, as in MessageIndex.add, before the cached-hash check.
+        latest = {}
         for bundle in bundles:
             for unit in bundle.messages:
-                if not unit.text:
-                    continue
-                row = self.con.execute(
-                    "SELECT content_hash FROM vectors WHERE message_unit_id = ? AND model_id = ?",
-                    (unit.message_unit_id, embedder.model_id),
-                ).fetchone()
-                if row and row[0] == unit.content_hash:
-                    continue
-                todo.append(unit)
+                latest.pop(unit.message_unit_id, None)
+                latest[unit.message_unit_id] = unit
+        todo = []
+        for unit in latest.values():
+            if not unit.text:
+                continue
+            row = self.con.execute(
+                "SELECT content_hash FROM vectors WHERE message_unit_id = ? AND model_id = ?",
+                (unit.message_unit_id, embedder.model_id),
+            ).fetchone()
+            if row and row[0] == unit.content_hash:
+                continue
+            todo.append(unit)
         written = 0
         for start in range(0, len(todo), batch):
             chunk = todo[start:start + batch]
@@ -139,7 +147,9 @@ class VectorIndex:
             return []
         sql = ("SELECT v.message_unit_id, u.conversation_id, u.title, u.branch_status, u.author_role,"
                " f.text, v.vec FROM vectors v JOIN units u ON u.message_unit_id = v.message_unit_id"
-               " JOIN units_fts f ON f.rowid = u.rowid WHERE v.model_id = ? AND v.dim = ?")
+               " JOIN units_fts f ON f.rowid = u.rowid WHERE v.model_id = ? AND v.dim = ?"
+               # a vector made from an older version of the unit's text is stale: never use it
+               " AND v.content_hash IS u.content_hash")
         params: list = [embedder.model_id, embedder.dim]
         if roles:
             sql += f" AND u.author_role IN ({','.join('?' * len(roles))})"

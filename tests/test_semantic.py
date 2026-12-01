@@ -124,6 +124,45 @@ class VectorIndexTests(unittest.TestCase):
         self.assertEqual(set(hits[0].found_by), {"semantic"})
         self.assertIn("Lisbon", hits[0].text)
 
+    def _edited_bundles(self):
+        """The same conversations with the bread message's text replaced (same unit ids)."""
+        convs = [(cid, title, [(r, "Rye loaves need a long cold proof." if "acetone." in t and r == "user" else t)
+                               for r, t in turns]) for cid, title, turns in CONVS]
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return bundles_from_export(write_export(tmp.name, convs))
+
+    def test_stale_vector_is_not_scored_against_new_text(self):
+        # Codex review of bb6d7b5: a vector from the old text must not rank the replacement text.
+        a, b = HashingEmbedder(64), SynonymEmbedder()
+        self.vix.add(self.f.bundles, a)
+        self.vix.add(self.f.bundles, b)
+        edited = self._edited_bundles()
+        self.f.ix.add(edited)
+        self.vix.add(edited, a)  # only model a is re-run
+        rye = "Rye loaves need a long cold proof."
+        # model b still holds a vector of the old acetone text: it is ignored, never paired with the new text
+        stale = self.vix.search("sourdough starter smells of acetone", b, role="user", limit=10)
+        self.assertNotIn(rye, [h.text for h in stale])
+        self.assertEqual(len(stale), 2)  # the two unchanged user turns only
+        # model a was re-run, so it finds the new text
+        self.assertEqual(self.vix.search("rye loaves cold proof", a, role="user")[0].text, rye)
+
+    def test_last_occurrence_of_a_unit_wins(self):
+        # Codex review of bb6d7b5: [older, newer] must leave the newer version's vector, as MessageIndex does.
+        emb = HashingEmbedder(64)
+        edited = self._edited_bundles()
+        self.f.ix.add(edited)
+        self.vix.add(edited, emb)
+        self.vix.add(list(self.f.bundles) + list(edited), emb)
+        hits = self.vix.search("rye loaves cold proof", emb, role="user")
+        self.assertEqual(hits[0].text, "Rye loaves need a long cold proof.")
+        unit_id = hits[0].message_unit_id
+        stored = self.f.ix.con.execute("SELECT v.content_hash = u.content_hash FROM vectors v JOIN units u"
+                                       " USING (message_unit_id) WHERE message_unit_id = ? AND model_id = ?",
+                                       (unit_id, emb.model_id)).fetchone()[0]
+        self.assertEqual(stored, 1)
+
     def test_pure_python_and_numpy_rank_the_same(self):
         emb = HashingEmbedder(64)
         self.vix.add(self.f.bundles, emb)
