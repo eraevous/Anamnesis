@@ -228,6 +228,58 @@ class DecisionIndexTest(unittest.TestCase):
             DecisionIndex(self.index)
 
 
+class CodexFindingsTest(unittest.TestCase):
+    """Regressions for Codex's review of a82deea (PR #34): each failed there."""
+
+    CONVS = [
+        ("c_q", "questions", "q1", [
+            ("q1", "root", "user", "Have I decided to use SQLite?", t(2026, 5, 1)),
+        ]),
+        ("c_s", "tentative", "s2", [
+            ("s1", "root", "user", "Maybe DEC-0002 supersedes DEC-0001.", t(2026, 5, 2)),
+            ("s2", "s1", "user", "Are you saying DEC-0004 supersedes DEC-0003?", t(2026, 5, 2, 13)),
+        ]),
+        ("c_m", "mixed ids", "m1", [
+            ("m1", "root", "user", "I've decided to use SQLite (DEC-0010). See DEC-0099 for unrelated background.",
+             t(2026, 5, 3)),
+        ]),
+        ("c_r", "qualified", "r2", [
+            ("r1", "root", "assistant", PROPOSE, t(2026, 5, 4)),
+            ("r2", "r1", "user", "Yes. But let me think about it first.", t(2026, 5, 4, 13)),
+        ]),
+    ]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.index = MessageIndex()
+        self.dec = DecisionIndex(self.index)
+        self.dec.add(bundles_from_export(write_tree(self.tmp.name, self.CONVS)))
+
+    def tearDown(self):
+        self.index.close()
+        self.tmp.cleanup()
+
+    def test_questioned_self_decision_is_not_accepted(self):
+        self.assertNotIn(uid("c_q", "q1"), {e.message_unit_id for e in self.dec.decisions()})
+        e = next(e for e in self.dec.events() if e.message_unit_id == uid("c_q", "q1"))
+        self.assertEqual(e.status, "unresolved")
+
+    def test_tentative_or_questioned_supersession_does_not_change_standing(self):
+        for dec_id in ("DEC-0001", "DEC-0003"):
+            standing, history = self.dec.dec_history(dec_id)
+            self.assertEqual(standing, "referenced only (a mention is not proof of adoption)", dec_id)
+            self.assertEqual([e.status for e in history], ["unresolved"])
+
+    def test_acceptance_adopts_only_ids_in_its_own_sentence(self):
+        self.assertTrue(self.dec.dec_history("DEC-0010")[0].startswith("accepted"))
+        self.assertEqual(self.dec.dec_history("DEC-0099")[0], "referenced only (a mention is not proof of adoption)")
+
+    def test_qualification_in_a_later_sentence_keeps_the_reply_unresolved(self):
+        e = next(e for e in self.dec.events() if e.message_unit_id == uid("c_r", "r2"))
+        self.assertEqual(e.status, "unresolved")
+        self.assertEqual(self.dec.proposal_status(uid("c_r", "r1")).status, "unresolved")
+
+
 class ClassifyTest(unittest.TestCase):
     def test_unquoted_removes_quotes_lines_and_code(self):
         self.assertEqual(unquoted('a "yes" b\n> approved\n`do it` c').split(), ["a", "b", "c"])

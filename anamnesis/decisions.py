@@ -14,13 +14,14 @@ decision.** Concretely:
    A user's own "I've decided …" is an act on itself. Every act cites its unit, and `target_unit_id` names the
    proposal it acts on.
 3. *An assistant's claim about a decision stays an assistant claim* (`claimed-by-assistant`), never `accepted`.
-4. *Ambiguous evidence stays unresolved.* A hedge ("maybe", "not sure", "let me think"), a question, "yes,
-   but …", mixed yes and no, a bare "yes" to a proposal with several options, approval words that appear only
+4. *Ambiguous evidence stays unresolved.* A hedge anywhere in the message ("maybe", "not sure", "let me
+   think"), a question, "yes, but …", a questioned or tentative "I've decided" or "X supersedes Y", mixed yes and no, a bare "yes" to a proposal with several options, approval words that appear only
    inside a quotation, or a "yes" to an assistant message that proposed nothing: all `unresolved`.
 5. *Supersession keeps history.* "DEC-B supersedes DEC-A" adds a supersession event; nothing earlier is
    changed or removed, and `dec_history` returns every event in time order.
 6. *A `DEC-…` mention is a reference, not proof of adoption.* It is stored as `referenced`, and
-   `dec_history` says "referenced only" until a user act accepts or supersedes it.
+   `dec_history` says "referenced only" until a user act names it *in the act's own sentence* (relation
+   `adopted`) or a user statement supersedes it. Another id elsewhere in the same message stays a mention.
 7. *Attribution and status survive fusion and context packs:* every `DecEvent` carries unit id, conversation,
    title, role, branch status and time, plus `kind`, `status`, `stated_by` and the evidence sentence.
 
@@ -156,6 +157,17 @@ def _first(pattern: re.Pattern, sentences: List[str]) -> Optional[str]:
     return next((s for s in sentences if pattern.search(s)), None)
 
 
+def _ambiguous(sentence: str, plain: str) -> bool:
+    """A cue sentence that is a question, or a message that hedges anywhere ("Yes. But let me think.")."""
+    return sentence.rstrip().endswith("?") or bool(_HEDGE.search(plain))
+
+
+def _adopted(sentence: str, mentions: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    """Mentions, with ids named in the act's own sentence marked `adopted`; other ids stay mentions."""
+    named = set(_DEC_ID.findall(sentence))
+    return mentions + [(d, "adopted") for d, _ in mentions if d in named]
+
+
 def _options(text: str) -> set:
     return {m.casefold() for m in _OPTION_LINE.findall(text or "")}
 
@@ -178,7 +190,7 @@ def classify_reply(text: str, proposal_text: Optional[str]) -> Optional[Tuple[st
     if acc is not None and rej is not None:
         return UNRESOLVED, acc, "both approval and refusal cues"
     sentence = acc or rej
-    if sentence.endswith("?") or _HEDGE.search(sentence):
+    if _ambiguous(sentence, plain):
         return UNRESOLVED, sentence, "hedged or questioned"
     if proposal_text is None:
         return UNRESOLVED, sentence, "reply to an assistant message that proposed nothing"
@@ -248,14 +260,20 @@ class DecisionIndex:
                 out.append((PROPOSAL, "proposed-by-assistant", None, prop, "assistant proposed", mentions))
         elif u.author_role == "user":
             sup = next(((s, m) for s in sents for m in [_SUPERSEDE.search(s)] if m), None)
-            if sup:
+            own = _first(_SELF, sents)
+            if sup and _ambiguous(sup[0], plain):
+                out.append((UNRESOLVED, "unresolved", None, sup[0], "tentative or questioned supersession", mentions))
+            elif sup:
                 s, m = sup
                 old = m.group(2) or m.group(3)
                 ids = mentions + [(old, "superseded")]
                 out.append((SUPERSEDE, "superseded", None, s, f"user stated that {old} is superseded", ids))
-            elif _first(_SELF, sents) and not _HEDGE.search(_first(_SELF, sents)):
-                out.append((SELF, "accepted", u.message_unit_id, _first(_SELF, sents),
-                            "user stated their own decision", mentions))
+            elif own and _ambiguous(own, plain):
+                out.append((UNRESOLVED, "unresolved", u.message_unit_id, own,
+                            "tentative or questioned self-decision", mentions))
+            elif own:
+                out.append((SELF, "accepted", u.message_unit_id, own, "user stated their own decision",
+                            _adopted(own, mentions)))
             else:
                 act = None
                 if parent is not None and parent.author_role == "assistant":
@@ -265,7 +283,8 @@ class DecisionIndex:
                 if act:
                     kind, evidence, why = act
                     status = {ACCEPT: "accepted", REJECT: "rejected", UNRESOLVED: "unresolved"}[kind]
-                    out.append((kind, status, parent.message_unit_id, evidence, why, mentions))
+                    ids = _adopted(evidence, mentions) if kind == ACCEPT else mentions
+                    out.append((kind, status, parent.message_unit_id, evidence, why, ids))
                 elif _first(_USER_PROPOSAL, sents):
                     out.append((PROPOSAL, "proposed-by-user", None, _first(_USER_PROPOSAL, sents), "user proposed",
                                 mentions))
@@ -332,6 +351,8 @@ class DecisionIndex:
                           "SELECT event_id FROM dec_ids WHERE dec_id = ? AND rel = 'superseded'", (dec_id,))}]
         if superseded:
             return f"superseded (by the user, {superseded[-1].message_unit_id})", events
-        if any(e.author_role == "user" and e.status == "accepted" for e in events):
-            return "accepted by a user act that names it", events
+        adopted = {eid for (eid,) in self.con.execute(
+            "SELECT event_id FROM dec_ids WHERE dec_id = ? AND rel = 'adopted'", (dec_id,))}
+        if any(e.author_role == "user" and e.status == "accepted" and e.event_id in adopted for e in events):
+            return "accepted by a user act that names it in the same sentence", events
         return "referenced only (a mention is not proof of adoption)", events
