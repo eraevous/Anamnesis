@@ -26,7 +26,7 @@ decision.** Concretely:
    title, role, branch status and time, plus `kind`, `status`, `stated_by` and the evidence sentence.
 
 Reviewer guide:
-- Matching is on the message with quotations removed (`>` lines, "double" or “curly” quotes, `inline code`),
+- Matching is on the message with quotations removed (fenced blocks, `>` lines, "double" or “curly” quotes, `inline code`),
   so a user quoting someone else's approval is not the user approving. `DEC-…` ids are read from the whole
   text, quoted or not: a quoted id is still a reference.
 - Cues are English-only and deliberately narrow; a message that matches nothing makes no event. Missing an
@@ -59,6 +59,7 @@ PROPOSAL, ACCEPT, REJECT, UNRESOLVED, SELF, CLAIM, SUPERSEDE, REFERENCE = (
     "reference")
 
 _DEC_ID = re.compile(r"\bDEC-(?:\d{8}-[0-9A-HJKMNP-TV-Z]{4}|\d{1,4})\b")
+_FENCE = re.compile(r"(?s)(```|~~~).*?(?:\1|\Z)")
 _QUOTED = re.compile(r"(?m)^\s*>.*$|\"[^\"\n]*\"|“[^”\n]*”|`[^`\n]*`")
 _SENTENCE = re.compile(r"[^.!?\n]+[.!?]*")
 _OPTION_LINE = re.compile(r"(?im)^\s*(?:[-*]\s*)?option\s+([a-z0-9]+)\b")
@@ -146,8 +147,8 @@ def _ts(value) -> Optional[float]:
 
 
 def unquoted(text: str) -> str:
-    """The text with quotations removed: `>` lines, "…", “…” and `…` spans."""
-    return _QUOTED.sub(" ", text or "")
+    """The text with quotations removed: fenced blocks, `>` lines, "…", “…” and `…` spans."""
+    return _QUOTED.sub(" ", _FENCE.sub(" ", text or ""))
 
 
 def _sentences(text: str) -> List[str]:

@@ -278,6 +278,11 @@ class CodexFindingsTest(unittest.TestCase):
         for text in ("Do not go ahead.", "Don't ship it.", "Never do that.", "Do not do it.", "Don't approve it."):
             self.assertEqual(classify_reply(text, PROPOSE)[0], "rejection", text)
 
+    def test_fenced_block_approval_is_a_quotation(self):  # Codex at 3ae1f2c
+        for text in ("```\nYes, go ahead.\n```", "Example:\n~~~\nApproved, ship it.\n~~~", "```text\nYes, do it."):
+            kind, _, why = classify_reply(text, PROPOSE)
+            self.assertEqual((kind, why), ("unresolved", "approval words appear only inside a quotation"), text)
+
     def test_qualification_in_a_later_sentence_keeps_the_reply_unresolved(self):
         e = next(e for e in self.dec.events() if e.message_unit_id == uid("c_r", "r2"))
         self.assertEqual(e.status, "unresolved")
