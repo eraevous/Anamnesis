@@ -46,7 +46,7 @@ CONVS = [
     ("c3", "later", [
         ("d1", "user", "Lanternfish needs an export button.", t(2026, 9, 1)),
         ("d2", "assistant", "Maybe call the exporter Driftnet, aka the Bundler.", t(2026, 9, 1)),
-        ("d3", "assistant", "Or perhaps Lanternfish is now Glowworm?", t(2026, 9, 1)),
+        ("d3", "assistant", "Suggestion: Lanternfish is now Glowworm.", t(2026, 9, 1)),
     ]),
     ("c4", "people", [
         ("p1", "user", "Talked to Mira Holt (aka Mimi) about the garden.", t(2026, 10, 2)),
@@ -92,6 +92,19 @@ class ExtractTest(unittest.TestCase):
         # pronouns and lower-case words are not names; an arrow without "rename" is not a rename
         self.assertEqual(extract_alias_evidence("It is now Done. The build is now green."), [])
         self.assertEqual(extract_alias_evidence("Flow: Intake -> Review -> Merge"), [])
+
+    def test_denied_or_questioned_renames_are_not_evidence(self):
+        for text in ("We have not renamed Alder to Birch.", "We haven't renamed Alder to Birch.",
+                     "I never renamed Alder to Birch.", "Should we rename Alder to Birch?",
+                     "Is Alder now Birch?", "Alder is no longer going to be renamed to Birch."):
+            with self.subTest(text=text):
+                self.assertEqual(extract_alias_evidence(text), [])
+        self.assertEqual(extract_alias_evidence("Not sure why, but we renamed Alder to Birch."),
+                         [("rename", "Alder", "Birch")])  # a negation in another clause does not deny it
+
+    def test_evidence_follows_textual_order_across_forms(self):
+        self.assertEqual(extract_alias_evidence("Birch (formerly Alder). Later we renamed Birch to Cedar."),
+                         [("rename", "Alder", "Birch"), ("rename", "Birch", "Cedar")])
 
 
 class EntityIndexTest(unittest.TestCase):
@@ -214,6 +227,10 @@ class OverrideTest(unittest.TestCase):
             load_overrides({"schema": "anamnesis.alias-overrides.v1", "entites": []})
         with self.assertRaises(ValueError):
             load_overrides({"schema": "anamnesis.alias-overrides.v1", "suppress": [{"name": "x"}]})
+        with self.assertRaises(ValueError):  # "alias" for "aliases" inside an entity row
+            load_overrides({"schema": "anamnesis.alias-overrides.v1", "entities": [{"name": "Cedar", "alias": ["Alder"]}]})
+        with self.assertRaises(ValueError):
+            load_overrides({"schema": "anamnesis.alias-overrides.v1", "entities": [{"name": "Cedar", "aliases": "Alder"}]})
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "aliases.json"
             p.write_text(json.dumps({"schema": "anamnesis.alias-overrides.v1",

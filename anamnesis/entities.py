@@ -79,25 +79,42 @@ def norm(name: str) -> str:
     return " ".join(name.casefold().split())
 
 
-def extract_alias_evidence(text: str) -> List[Tuple[str, str, str]]:
-    """[(kind, old, new)] for explicit renames ("rename") and nicknames ("aka"), in order, deduplicated."""
-    out: List[Tuple[str, str, str]] = []
+_NEGATED = re.compile(r"(?:\bnot|n't|\bnever|\bno longer|\bwon't|\bcan't)\b[^.!?\n,;]{0,40}$", re.I)
 
-    def put(kind: str, a: str, b: str) -> None:
+
+def _asserted(text: str, start: int, end: int) -> bool:
+    """False when the sentence around text[start:end] denies it ("we have not renamed …") or asks it ("?")."""
+    if _NEGATED.search(text[max(0, start - 60):start]):
+        return False
+    stop = re.search(r"[.!?\n]", text[end:])
+    return not (stop and stop.group(0) == "?")
+
+
+def extract_alias_evidence(text: str) -> List[Tuple[str, str, str]]:
+    """[(kind, old, new)] for explicit renames ("rename") and nicknames ("aka"), in textual order, deduplicated.
+
+    Denied or questioned statements ("we have not renamed X to Y", "is X now Y?") are not evidence."""
+    found: List[Tuple[int, int, str, str, str]] = []  # (position, form, kind, a, b)
+    text = text or ""
+    for form, (pattern, old, new) in enumerate(_RENAMES):
+        for m in pattern.finditer(text):
+            if _asserted(text, m.start(), m.end()):
+                found.append((m.start(), form, "rename", m.group(old), m.group(new)))
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        if re.search(r"renam", line, re.I):
+            for m in _ARROW.finditer(line):
+                if _asserted(line, m.start(), m.end()):
+                    found.append((offset + m.start(), len(_RENAMES), "rename", m.group(1), m.group(2)))
+        offset += len(line)
+    for m in _AKA.finditer(text):
+        if _asserted(text, m.start(), m.end()):
+            found.append((m.start(), len(_RENAMES) + 1, "aka", m.group(1), m.group(2)))
+    out: List[Tuple[str, str, str]] = []
+    for _pos, _form, kind, a, b in sorted(found, key=lambda f: (f[0], f[1])):
         a, b = _clean(a), _clean(b)
         if a and b and norm(a) != norm(b) and (kind, a, b) not in out:
             out.append((kind, a, b))
-
-    text = text or ""
-    for pattern, old, new in _RENAMES:
-        for m in pattern.finditer(text):
-            put("rename", m.group(old), m.group(new))
-    for line in text.splitlines():
-        if re.search(r"renam", line, re.I):
-            for m in _ARROW.finditer(line):
-                put("rename", m.group(1), m.group(2))
-    for m in _AKA.finditer(text):
-        put("aka", m.group(1), m.group(2))
     return out
 
 
@@ -121,12 +138,16 @@ def load_overrides(source) -> Overrides:
     for e in data.get("entities", []):
         if not isinstance(e, dict) or not str(e.get("name", "")).strip():
             raise ValueError(f"override entity needs a name: {e!r}")
+        if set(e) - {"name", "kind", "aliases"}:
+            raise ValueError(f"unknown keys in override entity {e['name']!r}: {sorted(set(e) - {'name', 'kind', 'aliases'})}")
+        if not isinstance(e.get("aliases", []), list):
+            raise ValueError(f"override entity {e['name']!r}: aliases must be a list")
         entities.append((str(e["name"]).strip(), str(e.get("kind", "unknown")),
                          tuple(str(a).strip() for a in e.get("aliases", []) if str(a).strip())))
     suppress = []
     for s in data.get("suppress", []):
-        if not isinstance(s, dict) or not s.get("name") or not s.get("alias"):
-            raise ValueError(f"suppress rows need name and alias: {s!r}")
+        if not isinstance(s, dict) or not s.get("name") or not s.get("alias") or set(s) - {"name", "alias"}:
+            raise ValueError(f"suppress rows need name and alias, and nothing else: {s!r}")
         suppress.append((str(s["name"]), str(s["alias"])))
     return Overrides(tuple(entities), tuple(suppress), tuple(str(n) for n in data.get("not_entities", [])))
 
