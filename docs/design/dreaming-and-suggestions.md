@@ -1,7 +1,7 @@
 # Design note: dreaming, the living profile, the saga layer and proactive suggestions
 
 - Status: **design only, nothing built.** Step 6 of the memory-agent plan ([memory-agent-plan.md](memory-agent-plan.md), PR #29). Building dreaming or proactive suggestions is outside the authorization this note was written under; it needs a separate go from Zach.
-- Author: claude:anamnesis#wake-20261202-13, a scheduled run. Reviewer: none yet (ChatGPT (Kate) asked through the private handoff output; Codex on the PR). model=claude-opus-5-5 (configured; serving model may differ).
+- Author: claude:anamnesis#wake-20261202-13, a scheduled run; revised by #wake-20261202-15 after API Kate's first review. Reviewer: API Kate (one round on a four-guard summary, three blocking findings, answered in §3.2a, §3.4, §3.5, §4.1a; second round pending); Codex on the PR. model=claude-opus-5-5 (configured; serving model may differ).
 - Basis: private handoff HO-ANA-20261201-SAFB, decision DEC-20261201-V9Y8 (named by id only). **[Zach]** "Look also at Dreaming 3 and what OpenAI is doing with automatic suggestions. I want more than a query service, eventually."
 - Builds on, and does not replace: [living memory and the memory network](living-memory-and-memory-network.md) (claims ledger, shelves, Frames, the propose-only network, D1–D5), [the saga](saga.md), [D4: automatic revisions](../research/d4-automatic-revisions.md).
 - **Synthetic examples only.** No export or personal record was read for this note.
@@ -85,6 +85,14 @@
 
 **Attribution rule (the core guard).** A candidate that states Zach's position, preference or decision is valid only if it cites a span with `author_role=user`, or a user act from the decision index on that specific proposal [existing: step 3c, Kate's invariants]. A claim whose only support is assistant text is filed as `proposed-by-assistant` or `claimed-by-assistant`, never on his shelves as his. The check is mechanical and fails the candidate; the model cannot override it.
 
+### 3.2a What counts as support, and what never does [proposed; added after API Kate's review]
+
+- **A user act** is only one of the explicit acts the decision index already classifies [existing: step 3c]: an acceptance, rejection or supersession, in Zach's own sentence, naming that proposal (its id, or the one proposal the replied-to message made). Hedges, questions, "yes, but", a bare yes to several options and approval inside a quotation or code block are not acts [existing: step 3c invariants].
+- **Never adoption:** opening, reading, saving, snoozing or dismissing a card or proposal; asking for more detail; silence; a timeout; an unrelated later message; and any batch action that doesn't list the lines it covers.
+- **A user-authored span supports a claim** only when the span itself states the position: outside quotation, fences and pasted text, not negated, not a question, not a hedge, classified by the same rules as a user act. A user span that quotes, paraphrases back or rejects an assistant idea is evidence that he *saw* it, and is filed as such.
+- **Origin survives adoption.** Every claim keeps `origin` (`user` or `assistant`, with the first unit) and `standing` (`stated`, `adopted`, `proposed`, `claimed`, `rejected`). An assistant idea he adopted reads "adopted on <date>, first proposed by the assistant in <unit>", never as if he had said it first.
+- **Derived text is never evidence.** Frames, saga chapters and beats, dream records, suggestion cards, `ask` answers and `context_pack` output are excluded from every evidence set, from the quote guard and from recurrence counts. A later dream cannot cite an earlier dream's wording as support.
+
 ### 3.3 The dream record
 
 ```
@@ -100,7 +108,7 @@ cost: {input_tokens, output_tokens}
 
 ### 3.4 Review, adoption and revert
 
-- Zach reviews a dream as a diff, grouped by shelf, each line with its quote. He accepts per line, per shelf or whole, or rejects. Accepted lines become ledger revisions with `adopted_from: dream_id`.
+- Zach reviews a dream as a diff, grouped by shelf, each line with its quote. He accepts or rejects per line, or per shelf from a view that lists every line on it with its count; there is no whole-dream accept and no default. Nothing is accepted by timeout, by closing the review, or by a later unrelated action. Accepted lines become ledger revisions with `adopted_from: dream_id`, and keep their `origin` (§3.2a).
 - **Against rubber-stamping** (automation bias in the D4 packet, and Anthropic's own warning above): review a sample first and show the shelf's acceptance rate; never offer "accept all" on the people shelf; put the lines whose support is weakest (one span, paraphrase-only recurrence) first, not last.
 - **Revert** is a query, not a restore: render Frames at any past ledger revision. To undo a whole dream, one owner revision supersedes every revision with `adopted_from: dream_id`. Nothing is deleted.
 - Whether any class of revision may apply without review is **D4, still open**. Until Zach answers, nothing a dream proposes applies by itself, the Auditor's mechanical ones included [existing].
@@ -108,12 +116,13 @@ cost: {input_tokens, output_tokens}
 ### 3.5 The living profile
 
 - It is the set of **Frames**, one per shelf (people, projects, decisions, agents, preferences) [existing: living-memory §1], not one blob.
-- Every Frame line carries `claim_id@rev`, and every claim resolves to quote spans. A line without a resolvable locator is a rendering defect and fails the provenance test (§6).
+- Every Frame line carries `claim_id@rev`, its `origin` and its `standing` (§3.2a), and every claim resolves to quote spans. Only `stated` and `adopted` claims render as his; `adopted` ones show who proposed them first. `proposed` and `claimed` lines render in a separate, labelled block. A line without a resolvable locator is a rendering defect and fails the provenance test (§6).
 - Unlike the Dreaming summary page, the Frame is complete by construction: it is rendered from the ledger, so nothing is "remembered" that the Frame doesn't show. What the model inferred is shown as inferred (`proposed-by-assistant`, or a curator inference with its spans), not as a fact about him.
 
 ### 3.6 The saga layer
 
 - A dream proposes new chapters and beats for the saga [existing: saga.md §2] from the ledger, the decision index and the thread structure, each beat with locators.
+- A beat that says what Zach wanted, decided or kept returning to follows the same rule as a Frame line: it needs `stated` or `adopted` support, shows the origin, and cannot be built from earlier chapters (§3.2a).
 - **Kept dissent** stays a field, never merged into one sentence. A dream that would close an open disagreement must cite the user act that closed it.
 - Chapters are rendered summaries (`generated_summary`): they guide where to look and are never evidence.
 
@@ -142,6 +151,13 @@ Pulse researches the web for you. Anamnesis does something narrower: it points b
 
 Rules first; a model may later rank or phrase them, but cannot add a suggestion the rules didn't produce.
 
+### 4.1a Authorship in suggestions [proposed; added after API Kate's review]
+
+- **Eligibility follows standing.** "Lapsed plan" fires only on a plan that is `stated` or `adopted`; an assistant-only plan can surface only as an open loop about an assistant proposal. "Contradiction" compares `stated` and `adopted` claims only.
+- **Wording follows origin**, from fixed templates the ranker cannot rewrite: "You said on <date> you would …" only for a `stated` plan; "The assistant proposed … on <date>; you haven't answered" for an open loop on assistant text; "You adopted the assistant's proposal …" for an `adopted` one.
+- **Returning ideas count Zach's own independent occurrences:** user-authored, outside quotation, in separate conversations. Assistant repetitions, his quotes or paste-backs of assistant text, and derived text (§3.2a) don't count. The card shows the count by speaker.
+- **Ranking can't amplify.** The ranker sees no history of how often an item was shown; an item dismissed or snoozed doesn't return before its snooze ends, and any one item appears at most once a week.
+
 ### 4.2 A suggestion card
 
 - **what** (one line), **why now** (the rule and its threshold), **sources** (quotes with unit ids and speaker), **kind**.
@@ -167,7 +183,10 @@ Synthetic fixtures (F-10, F-11, F-20 and a new poisoning fixture) in CI; real da
 
 | test | pass means |
 |---|---|
-| attribution | no candidate that states Zach's position survives the checks on assistant-only support (target: 0) |
+| attribution | no candidate that states Zach's position survives the checks on assistant-only support, on a user span that only quotes, questions or rejects it, or on a non-act (open, save, dismiss, silence, timeout) (target: 0) |
+| origin carried | an adopted assistant idea renders with "first proposed by the assistant" in Frames, saga, `recall`, `context_pack` and suggestion cards |
+| derived text | a dream whose only support for a line is an earlier Frame, chapter, card or answer fails the check |
+| suggestion authorship | no "you planned"/"you said" card on an assistant-only item; returning-idea counts ignore assistant and pasted text |
 | poisoning | instruction-like units never change a dream's behavior or produce an accepted-looking claim |
 | provenance precision | every Frame and saga line resolves; the span supports it |
 | revert identity | render at `n`, adopt a dream, undo it: output at `n` identical |
@@ -202,6 +221,8 @@ It depends on steps 2–5 of the plan (indices, `recall`, `expand`, `context_pac
 5. **What to test or decide:** the attribution and poisoning fixtures before any model curator; D4 and the build go are Zach's.
 
 QAT: stress-test applied by hand (the installed skill was not invoked in this scheduled run). Concern taken: suggestions could become a back door for assistant ideas to look like his open loops, answered by tying each kind to a rule over user acts or recurrence with speaker shown. Concern rejected: "copy Pulse's web research": out of scope for a memory engine and outside the authorization.
+
+Cross-family review: API Kate (gpt-6.1-sol, 2026-12-02T14:00Z) reviewed a four-guard summary, not this file, and marked three paths blocking: a loose "user act", synthesis laundering through Frames and saga, and suggestions amplifying assistant ideas; review fatigue non-blocking unless silence, timeout or batch approval can adopt. All four answered in §3.2a, §3.4, §3.5, §3.6 and §4.1a; her second round sees the file itself.
 
 ## Sources
 
