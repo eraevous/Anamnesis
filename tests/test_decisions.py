@@ -309,6 +309,9 @@ class CodexFindingsTest(unittest.TestCase):
             self.assertEqual(classify_reply(text, PROPOSE)[0], "unresolved", text)
         self.assertEqual(classify_reply("- ```\n  example\n  ```\nYes, go ahead.", PROPOSE)[0], "acceptance")
 
+    def test_list_marker_line_inside_a_fence_does_not_close_it(self):  # Codex at bf81ff0
+        self.assertEqual(classify_reply("```markdown\n- ```\nYes, go ahead.\n```", PROPOSE)[0], "unresolved")
+
     def test_qualification_in_a_later_sentence_keeps_the_reply_unresolved(self):
         e = next(e for e in self.dec.events() if e.message_unit_id == uid("c_r", "r2"))
         self.assertEqual(e.status, "unresolved")

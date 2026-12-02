@@ -15,7 +15,8 @@ decision.** Concretely:
    proposal it acts on.
 3. *An assistant's claim about a decision stays an assistant claim* (`claimed-by-assistant`), never `accepted`.
 4. *Ambiguous evidence stays unresolved.* A hedge anywhere in the message ("maybe", "not sure", "let me
-   think"), a question, "yes, but …", a questioned or tentative "I've decided" or "X supersedes Y", mixed yes and no, a bare "yes" to a proposal with several options, approval words that appear only
+   think"), a question, "yes, but …", a questioned or tentative "I've decided" or "X supersedes Y", mixed
+   yes and no, a bare "yes" to a proposal with several options, approval words that appear only
    inside a quotation, or a "yes" to an assistant message that proposed nothing: all `unresolved`.
 5. *Supersession keeps history.* "DEC-B supersedes DEC-A" adds a supersession event; nothing earlier is
    changed or removed, and `dec_history` returns every event in time order.
@@ -26,8 +27,8 @@ decision.** Concretely:
    title, role, branch status and time, plus `kind`, `status`, `stated_by` and the evidence sentence.
 
 Reviewer guide:
-- Matching is on the message with quotations removed (fenced blocks, `>` lines, "double" or “curly” quotes, `inline code`),
-  so a user quoting someone else's approval is not the user approving. `DEC-…` ids are read from the whole
+- Matching is on the message with quotations removed (fenced blocks, `>` lines, "double" or “curly” quotes,
+  `inline code`), so a user quoting someone else's approval is not the user approving. `DEC-…` ids are read from the whole
   text, quoted or not: a quoted id is still a reference.
 - Cues are English-only and deliberately narrow; a message that matches nothing makes no event. Missing an
   act is the safe failure here; inventing one is the failure the index must not have.
@@ -155,8 +156,9 @@ def unquoted(text: str) -> str:
 def _strip_fences(text: str) -> str:
     """Drop fenced blocks. A fence closes only on a line holding the same character at least as many times
     as the opening fence (CommonMark), so a ```` fence can quote a ``` example; an unclosed fence runs to the end.
-    Fences inside list items (any indentation, after "- ", "* ", "+ " or "1. ") count too: stripping too much
-    only loses a cue, which is the safe failure."""
+    A fence may open inside a list item (any indentation, after "- ", "* ", "+ " or "1. "); its closing line is
+    the delimiter alone, indented or not, so a "- ```" line inside a fence is content and does not close it.
+    Stripping too much only loses a cue, which is the safe failure."""
     out, fence = [], None
     for line in text.split("\n"):
         if fence is None:
@@ -165,7 +167,7 @@ def _strip_fences(text: str) -> str:
                 fence = m.group(1)
                 continue
             out.append(line)
-        elif re.fullmatch(rf"{_LIST_PREFIX}{re.escape(fence[0])}{{{len(fence)},}}\s*", line):
+        elif re.fullmatch(rf"\s*{re.escape(fence[0])}{{{len(fence)},}}\s*", line):  # "- ```" is content
             fence = None
     return "\n".join(out)
 
