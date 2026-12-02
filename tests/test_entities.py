@@ -102,6 +102,12 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(extract_alias_evidence("Not sure why, but we renamed Alder to Birch."),
                          [("rename", "Alder", "Birch")])  # a negation in another clause does not deny it
 
+    def test_a_rename_said_again_is_kept_but_one_statement_counts_once(self):
+        text = "Renamed Alder to Birch. Renamed Birch to Cedar. Renamed Cedar to Alder. Renamed Alder to Birch."
+        self.assertEqual([e[1:] for e in extract_alias_evidence(text)],
+                         [("Alder", "Birch"), ("Birch", "Cedar"), ("Cedar", "Alder"), ("Alder", "Birch")])
+        self.assertEqual(extract_alias_evidence("Renamed Alder -> Birch."), [("rename", "Alder", "Birch")])
+
     def test_evidence_follows_textual_order_across_forms(self):
         self.assertEqual(extract_alias_evidence("Birch (formerly Alder). Later we renamed Birch to Cedar."),
                          [("rename", "Alder", "Birch"), ("rename", "Birch", "Cedar")])
@@ -190,6 +196,27 @@ class ChainTest(unittest.TestCase):
                 ix.add(more)
                 ex.add(more)
                 self.assertEqual(ex.resolve("Alder").canonical, "Birch")
+
+    def test_repeated_rename_in_one_message_sets_canonical(self):
+        text = "Renamed Alder to Birch. Renamed Birch to Cedar. Renamed Cedar to Alder. Renamed Alder to Birch."
+        with tempfile.TemporaryDirectory() as tmp:
+            bundles = bundles_from_export(write_export(tmp, [("k", "x", [("r1", "user", text, t(2026, 1, 1))])]))
+            with MessageIndex() as ix:
+                ix.add(bundles)
+                ex = EntityIndex(ix)
+                ex.add(bundles)
+                self.assertEqual(ex.resolve("Alder").canonical, "Birch")
+
+    def test_mentions_match_names_with_combining_accents(self):
+        name = "Ame\u0301lie"
+        with tempfile.TemporaryDirectory() as tmp:
+            bundles = bundles_from_export(write_export(tmp, [("k", "x", [("r1", "user", f"Spoke to {name} today.", t(2026, 1, 1))])]))
+            with MessageIndex() as ix:
+                ix.add(bundles)
+                ex = EntityIndex(ix)
+                ex.add(bundles)
+                self.assertEqual(len(ix.search(name)), 1)
+                self.assertEqual([h.message_unit_id for h in ex.mentions(name)], [uid("k", "r1")])
 
     def test_duplicate_unit_in_one_call_last_wins(self):
         with tempfile.TemporaryDirectory() as tmp:

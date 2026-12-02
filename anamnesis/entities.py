@@ -35,7 +35,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from .index import MessageIndex
+from .index import MessageIndex, query_terms
 from .units import ConversationMessageBundle
 
 ENTITY_SCHEMA_VERSION = "anamnesis.entity-index.v1"
@@ -68,7 +68,8 @@ _AKA = re.compile(_NAME + r",?[ \t]*\(?(?:aka|a\.k\.a\.|also known as|also calle
 def _clean(name: str) -> Optional[str]:
     name = name.strip().strip("`\"").strip()
     words = name.split()
-    while words and words[0].lower() in _NOT_NAMES:  # "The Garden" -> "Garden"; "It" -> nothing
+    while words and (words[0].lower() in _NOT_NAMES or words[0].lower().startswith("renam")):
+        # "The Garden" -> "Garden"; "It" -> nothing; "Renamed Alder" (before an arrow) -> "Alder"
         words = words[1:]
     name = " ".join(words)
     return name if name and name.lower() not in _NOT_NAMES else None
@@ -91,30 +92,37 @@ def _asserted(text: str, start: int, end: int) -> bool:
 
 
 def extract_alias_evidence(text: str) -> List[Tuple[str, str, str]]:
-    """[(kind, old, new)] for explicit renames ("rename") and nicknames ("aka"), in textual order, deduplicated.
+    """[(kind, old, new)] for explicit renames ("rename") and nicknames ("aka"), in textual order.
 
     Denied or questioned statements ("we have not renamed X to Y", "is X now Y?") are not evidence."""
-    found: List[Tuple[int, int, str, str, str]] = []  # (position, form, kind, a, b)
+    found: List[Tuple[int, int, int, str, str, str]] = []  # (start, form, end, kind, a, b)
     text = text or ""
     for form, (pattern, old, new) in enumerate(_RENAMES):
         for m in pattern.finditer(text):
             if _asserted(text, m.start(), m.end()):
-                found.append((m.start(), form, "rename", m.group(old), m.group(new)))
+                found.append((m.start(), form, m.end(), "rename", m.group(old), m.group(new)))
     offset = 0
     for line in text.splitlines(keepends=True):
         if re.search(r"renam", line, re.I):
             for m in _ARROW.finditer(line):
                 if _asserted(line, m.start(), m.end()):
-                    found.append((offset + m.start(), len(_RENAMES), "rename", m.group(1), m.group(2)))
+                    found.append((offset + m.start(), len(_RENAMES), offset + m.end(), "rename", m.group(1), m.group(2)))
         offset += len(line)
     for m in _AKA.finditer(text):
         if _asserted(text, m.start(), m.end()):
-            found.append((m.start(), len(_RENAMES) + 1, "aka", m.group(1), m.group(2)))
+            found.append((m.start(), len(_RENAMES) + 1, m.end(), "aka", m.group(1), m.group(2)))
     out: List[Tuple[str, str, str]] = []
-    for _pos, _form, kind, a, b in sorted(found, key=lambda f: (f[0], f[1])):
+    spans: List[Tuple[int, int, Tuple[str, str, str]]] = []
+    for start, _form, end, kind, a, b in sorted(found, key=lambda f: (f[0], f[1])):
         a, b = _clean(a), _clean(b)
-        if a and b and norm(a) != norm(b) and (kind, a, b) not in out:
-            out.append((kind, a, b))
+        if not (a and b and norm(a) != norm(b)):
+            continue
+        ev = (kind, a, b)
+        # two forms matching the same words are one statement; the same rename said again later is not
+        if any(e == ev and s0 < end and start < e0 for s0, e0, e in spans):
+            continue
+        spans.append((start, end, ev))
+        out.append(ev)
     return out
 
 
@@ -317,7 +325,7 @@ class EntityIndex:
 
     # -- mentions
     def _phrase_rows(self, name: str, clause: str, params: list):
-        words = re.findall(r"\w+", name)
+        words = query_terms(name)  # split as FTS5's unicode61 splits, combining marks kept
         if not words:
             return []
         phrase = '"' + " ".join(words).replace('"', '""') + '"'
