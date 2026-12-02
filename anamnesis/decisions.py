@@ -59,7 +59,7 @@ PROPOSAL, ACCEPT, REJECT, UNRESOLVED, SELF, CLAIM, SUPERSEDE, REFERENCE = (
     "reference")
 
 _DEC_ID = re.compile(r"\bDEC-(?:\d{8}-[0-9A-HJKMNP-TV-Z]{4}|\d{1,4})\b")
-_FENCE = re.compile(r"(?s)(```|~~~).*?(?:\1|\Z)")
+_FENCE_OPEN = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _QUOTED = re.compile(r"(?m)^\s*>.*$|\"[^\"\n]*\"|“[^”\n]*”|`[^`\n]*`")
 _SENTENCE = re.compile(r"[^.!?\n]+[.!?]*")
 _OPTION_LINE = re.compile(r"(?im)^\s*(?:[-*]\s*)?option\s+([a-z0-9]+)\b")
@@ -148,7 +148,23 @@ def _ts(value) -> Optional[float]:
 
 def unquoted(text: str) -> str:
     """The text with quotations removed: fenced blocks, `>` lines, "…", “…” and `…` spans."""
-    return _QUOTED.sub(" ", _FENCE.sub(" ", text or ""))
+    return _QUOTED.sub(" ", _strip_fences(text or ""))
+
+
+def _strip_fences(text: str) -> str:
+    """Drop fenced blocks. A fence closes only on a line holding the same character at least as many times
+    as the opening fence (CommonMark), so a ```` fence can quote a ``` example; an unclosed fence runs to the end."""
+    out, fence = [], None
+    for line in text.split("\n"):
+        if fence is None:
+            m = _FENCE_OPEN.match(line)
+            if m:
+                fence = m.group(1)
+                continue
+            out.append(line)
+        elif re.fullmatch(rf"\s{{0,3}}{re.escape(fence[0])}{{{len(fence)},}}\s*", line):
+            fence = None
+    return "\n".join(out)
 
 
 def _sentences(text: str) -> List[str]:
@@ -173,6 +189,15 @@ def _adopted(sentence: str, mentions: List[Tuple[str, str]]) -> List[Tuple[str, 
 def _accept_cue(sentence: str) -> bool:
     """An approval phrase that is not negated ("do not go ahead", "don't ship it" are refusals)."""
     return any(not _NEG_BEFORE.search(sentence[:m.start()]) for m in _ACCEPT_ANY.finditer(sentence))
+
+
+def _proposal_sentence(plain: str) -> Optional[str]:
+    """The sentence where an assistant message (quotations already removed) proposes something, or None."""
+    sents = _sentences(plain)
+    found = _first(_ASSISTANT_PROPOSAL, sents)
+    if found is None and _OPTION_LINE.search(plain):
+        found = plain.strip()[:200]
+    return found
 
 
 def _options(text: str) -> set:
@@ -262,7 +287,7 @@ class DecisionIndex:
             if claim:
                 out.append((CLAIM, "claimed-by-assistant", None, claim,
                             "an assistant's statement about a decision, not the user's act", mentions))
-            prop = _first(_ASSISTANT_PROPOSAL, sents) or (plain.strip()[:200] if _OPTION_LINE.search(plain) else None)
+            prop = _proposal_sentence(plain)
             if prop:
                 out.append((PROPOSAL, "proposed-by-assistant", None, prop, "assistant proposed", mentions))
         elif u.author_role == "user":
@@ -284,9 +309,8 @@ class DecisionIndex:
             else:
                 act = None
                 if parent is not None and parent.author_role == "assistant":
-                    ptext = parent.text or ""
-                    is_prop = bool(_ASSISTANT_PROPOSAL.search(unquoted(ptext)) or _OPTION_LINE.search(ptext))
-                    act = classify_reply(text, ptext if is_prop else None)
+                    pplain = unquoted(parent.text or "")  # the same test that made (or didn't make) its proposal event
+                    act = classify_reply(text, pplain if _proposal_sentence(pplain) else None)
                 if act:
                     kind, evidence, why = act
                     status = {ACCEPT: "accepted", REJECT: "rejected", UNRESOLVED: "unresolved"}[kind]

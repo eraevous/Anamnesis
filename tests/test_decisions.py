@@ -283,6 +283,26 @@ class CodexFindingsTest(unittest.TestCase):
             kind, _, why = classify_reply(text, PROPOSE)
             self.assertEqual((kind, why), ("unresolved", "approval words appear only inside a quotation"), text)
 
+    def test_longer_fence_quoting_a_shorter_one_stays_a_quotation(self):  # Codex at 2a41847
+        text = "````markdown\n```\nYes, go ahead.\n```\n````"
+        self.assertEqual(classify_reply(text, PROPOSE)[0], "unresolved")
+        self.assertEqual(unquoted("````\n```\nx\n```\n````\nafter").split(), ["after"])
+
+    def test_options_only_inside_a_quotation_make_no_proposal_and_no_acceptance(self):  # Codex at 2a41847
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        index = MessageIndex()
+        self.addCleanup(index.close)
+        dec = DecisionIndex(index)
+        dec.add(bundles_from_export(write_tree(tmp.name, [("c_f", "fenced", "f2", [
+            ("f1", "root", "assistant", "An example config:\n```\nOption A: SQLite.\nOption B: JSON.\n```",
+             t(2026, 5, 5)),
+            ("f2", "f1", "user", "Let's go with option A.", t(2026, 5, 5, 13))])])))
+        self.assertEqual(dec.events(kind="proposal"), [])
+        self.assertEqual(dec.decisions(), [])
+        for e in dec.events():  # any act it made must target a proposal that exists
+            self.assertNotEqual(e.status, "accepted", e)
+
     def test_qualification_in_a_later_sentence_keeps_the_reply_unresolved(self):
         e = next(e for e in self.dec.events() if e.message_unit_id == uid("c_r", "r2"))
         self.assertEqual(e.status, "unresolved")
