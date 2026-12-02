@@ -88,7 +88,7 @@
 ### 3.2a What counts as support, and what never does [proposed; added after API Kate's review]
 
 - **A user act** is only one of the explicit acts the decision index already classifies [existing: step 3c]: an acceptance, rejection or supersession, in Zach's own sentence, naming that proposal (its id, or the one proposal the replied-to message made). Hedges, questions, "yes, but", a bare yes to several options and approval inside a quotation or code block are not acts [existing: step 3c invariants].
-- **Never adoption:** opening, reading, saving, snoozing or dismissing a card or proposal; asking for more detail; silence; a timeout; an unrelated later message; and any batch action that doesn't list the lines it covers.
+- **Never adoption:** opening, reading, saving, snoozing, dismissing or marking resolved a card or proposal; asking for more detail; silence; a timeout; an unrelated later message; and any batch action that doesn't list the lines it covers.
 - **A user-authored span supports a claim** only when the span itself states the position: outside quotation, fences and pasted text, not negated, not a question, not a hedge, classified by the same rules as a user act. A user span that quotes, paraphrases back or rejects an assistant idea is evidence that he *saw* it, and is filed as such.
 - **Origin survives adoption.** Every claim keeps `origin` (`user` or `assistant`, with the first unit) and `standing` (`stated`, `adopted`, `proposed`, `claimed`, `rejected`). An assistant idea he adopted reads "adopted on <date>, first proposed by the assistant in <unit>", never as if he had said it first.
 - **Derived text is never evidence.** Frames, saga chapters and beats, dream records, suggestion cards, `ask` answers and `context_pack` output are excluded from every evidence set, from the quote guard and from recurrence counts. A later dream cannot cite an earlier dream's wording as support.
@@ -161,8 +161,9 @@ Rules first; a model may later rank or phrase them, but cannot add a suggestion 
 ### 4.2 A suggestion card
 
 - **what** (one line), **why now** (the rule and its threshold), **sources** (quotes with unit ids and speaker), **kind**.
-- Actions: open the thread; dismiss (with optional reason); snooze; **mark resolved**.
-- "Mark resolved" is a user act and is recorded as an owner revision with the card as context. Dismiss and snooze tune the rule thresholds only; they are not evidence about what is true.
+- Actions: open the thread; dismiss (with optional reason); snooze; **mark resolved**; and, on a card about a proposal, **settle the proposal** (below).
+- **Card actions change delivery state only** [proposed; added after API Kate's second review]. "Mark resolved" closes the card and stops the rule from raising that item again; dismiss and snooze tune the rule thresholds. None of the three is a user act (§3.2a): none accepts, rejects or supersedes the underlying proposal, changes its `standing`, or counts as evidence about what is true.
+- To settle the proposal itself, the card offers a separate, proposal-specific disposition: Zach accepts, rejects or supersedes that one proposal in his own words, and the decision index classifies it like any other user act (§3.2a). Only that disposition can change standing.
 
 ### 4.3 Delivery and limits
 
@@ -187,6 +188,7 @@ Synthetic fixtures (F-10, F-11, F-20 and a new poisoning fixture) in CI; real da
 | origin carried | an adopted assistant idea renders with "first proposed by the assistant" in Frames, saga, `recall`, `context_pack` and suggestion cards |
 | derived text | a dream whose only support for a line is an earlier Frame, chapter, card or answer fails the check |
 | suggestion authorship | no "you planned"/"you said" card on an assistant-only item; returning-idea counts ignore assistant and pasted text |
+| card resolution | marking resolved, dismissing or snoozing a card on an assistant proposal leaves the proposal `unresolved` and its standing unchanged; it never renders as Zach's position (target: 0 standing changes) |
 | poisoning | instruction-like units never change a dream's behavior or produce an accepted-looking claim |
 | provenance precision | every Frame and saga line resolves; the span supports it |
 | revert identity | render at `n`, adopt a dream, undo it: output at `n` identical |
