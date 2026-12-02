@@ -62,7 +62,7 @@ _RENAMES = [  # (pattern, index of old name group, index of new name group)
     (re.compile(_NAME + r"[ \t]+is[ \t]+now[ \t]+(?:called[ \t]+|named[ \t]+)?" + _NAME), 1, 2),
 ]
 _ARROW = re.compile(_NAME + r"[ \t]*(?:→|->)[ \t]*" + _NAME)  # only on a line that says "renam…"
-_AKA = re.compile(_NAME + r",?[ \t]*\(?(?:aka|a\.k\.a\.|also known as|also called)[ \t]+(?:the[ \t]+)?" + _NAME)
+_AKA = re.compile(_NAME + r",?[ \t]*\(?\b(?:aka|a\.k\.a\.|also known as|also called)[ \t]+(?:the[ \t]+)?" + _NAME)
 
 
 def _clean(name: str) -> Optional[str]:

@@ -92,6 +92,8 @@ class ExtractTest(unittest.TestCase):
         # pronouns and lower-case words are not names; an arrow without "rename" is not a rename
         self.assertEqual(extract_alias_evidence("It is now Done. The build is now green."), [])
         self.assertEqual(extract_alias_evidence("Flow: Intake -> Review -> Merge"), [])
+        # a name ending in "aka" is not a nickname marker
+        self.assertEqual(extract_alias_evidence("Osaka Station is busy. Tanaka Hiroshi called."), [])
 
     def test_denied_or_questioned_renames_are_not_evidence(self):
         for text in ("We have not renamed Alder to Birch.", "We haven't renamed Alder to Birch.",
