@@ -98,7 +98,7 @@ def _ts(value) -> Optional[float]:
 _URL = re.compile(r"https?://[^\s<>\"'`]+", re.I)
 _GH = re.compile(r"^https?://(?:www\.)?github\.com/([\w.-]+)/([\w.-]+)(?:/(pull|issues)/(\d+))?", re.I)
 _REF = re.compile(r"(?<![\w/.-])([A-Za-z0-9][\w.-]*/[\w.-]+)#(\d+)\b")
-_FILE = re.compile(r"(?<![\w/.@-])((?:[\w.-]+/)*[\w.-]+\.(?:py|md|json|jsonl|toml|ya?ml|txt|csv|tsv|js|ts|sh|sql|html|ipynb))\b")
+_FILE = re.compile(r"(?<![\w/.@~-])((?:~?/)?(?:[\w.-]+/)*[\w.-]+\.(?:py|md|json|jsonl|toml|ya?ml|txt|csv|tsv|js|ts|sh|sql|html|ipynb))\b")
 
 
 def extract_links(text: str) -> List[Tuple[str, str]]:
@@ -178,6 +178,8 @@ def parse_period(phrase: str, *, now: datetime) -> Optional[Period]:
     if m and not ambiguous:
         mo = _MONTHS[m.group(1)]
         y = int(m.group(2)) if m.group(2) else (now.year if mo <= now.month else now.year - 1)
+        if not m.group(2) and mo == now.month and re.search(r"\blast\s+" + m.group(1) + r"\b", text):
+            y -= 1  # "last December" in December is a year back, as "last winter" is
         return made(_month_span(y, mo), m.group(0))
     if "last month" in text:
         y, mo = (now.year, now.month - 1) if now.month > 1 else (now.year - 1, 12)

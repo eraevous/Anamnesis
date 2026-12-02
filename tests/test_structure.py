@@ -88,6 +88,8 @@ class PeriodTests(unittest.TestCase):
         self.assertEqual(self.span("in november"), ("2026-11-01", "2026-12-01", False))
         self.assertEqual(self.span("in december"), ("2026-12-01", "2027-01-01", False))
         self.assertEqual(self.span("that thing in may"), ("2026-05-01", "2026-06-01", False))
+        self.assertEqual(self.span("last december"), ("2025-12-01", "2026-01-01", False))  # we're in this one
+        self.assertEqual(self.span("last november"), ("2026-11-01", "2026-12-01", False))
 
     def test_seasons(self):
         self.assertEqual(self.span("last spring"), ("2026-03-01", "2026-06-01", False))
@@ -114,6 +116,10 @@ class LinkTests(unittest.TestCase):
             ("url", "https://github.com/Example-Org/Garden/pull/7"), ("repo", "example-org/garden"),
             ("pr", "example-org/garden#7"), ("url", "https://example.com/a?b=1"),
             ("ref", "example-org/garden#9"), ("file", "garden/plan.md")])
+
+    def test_absolute_and_home_paths(self):
+        self.assertEqual([v for k, v in extract_links("ran /tmp/result.json and ~/notes/a.md, then x/y.py")
+                          if k == "file"], ["/tmp/result.json", "~/notes/a.md", "x/y.py"])
 
     def test_no_file_from_inside_a_url_or_an_email(self):
         self.assertEqual([k for k, _ in extract_links("https://example.com/x/readme.md and me@site.md")], ["url"])
