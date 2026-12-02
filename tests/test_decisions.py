@@ -303,6 +303,12 @@ class CodexFindingsTest(unittest.TestCase):
         for e in dec.events():  # any act it made must target a proposal that exists
             self.assertNotEqual(e.status, "accepted", e)
 
+    def test_fence_inside_a_list_item_is_a_quotation(self):  # Codex at eca1788
+        for text in ("- ```text\n  Yes, go ahead.\n  ```", "1. ~~~\n   Approved.\n   ~~~",
+                     "* ````\n  ```\n  Yes, do it.\n  ```\n  ````"):
+            self.assertEqual(classify_reply(text, PROPOSE)[0], "unresolved", text)
+        self.assertEqual(classify_reply("- ```\n  example\n  ```\nYes, go ahead.", PROPOSE)[0], "acceptance")
+
     def test_qualification_in_a_later_sentence_keeps_the_reply_unresolved(self):
         e = next(e for e in self.dec.events() if e.message_unit_id == uid("c_r", "r2"))
         self.assertEqual(e.status, "unresolved")

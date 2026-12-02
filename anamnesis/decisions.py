@@ -59,7 +59,8 @@ PROPOSAL, ACCEPT, REJECT, UNRESOLVED, SELF, CLAIM, SUPERSEDE, REFERENCE = (
     "reference")
 
 _DEC_ID = re.compile(r"\bDEC-(?:\d{8}-[0-9A-HJKMNP-TV-Z]{4}|\d{1,4})\b")
-_FENCE_OPEN = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+_LIST_PREFIX = r"\s*(?:(?:[-*+]|\d+[.)])\s+)?"
+_FENCE_OPEN = re.compile(rf"^{_LIST_PREFIX}(`{{3,}}|~{{3,}})")
 _QUOTED = re.compile(r"(?m)^\s*>.*$|\"[^\"\n]*\"|“[^”\n]*”|`[^`\n]*`")
 _SENTENCE = re.compile(r"[^.!?\n]+[.!?]*")
 _OPTION_LINE = re.compile(r"(?im)^\s*(?:[-*]\s*)?option\s+([a-z0-9]+)\b")
@@ -153,7 +154,9 @@ def unquoted(text: str) -> str:
 
 def _strip_fences(text: str) -> str:
     """Drop fenced blocks. A fence closes only on a line holding the same character at least as many times
-    as the opening fence (CommonMark), so a ```` fence can quote a ``` example; an unclosed fence runs to the end."""
+    as the opening fence (CommonMark), so a ```` fence can quote a ``` example; an unclosed fence runs to the end.
+    Fences inside list items (any indentation, after "- ", "* ", "+ " or "1. ") count too: stripping too much
+    only loses a cue, which is the safe failure."""
     out, fence = [], None
     for line in text.split("\n"):
         if fence is None:
@@ -162,7 +165,7 @@ def _strip_fences(text: str) -> str:
                 fence = m.group(1)
                 continue
             out.append(line)
-        elif re.fullmatch(rf"\s{{0,3}}{re.escape(fence[0])}{{{len(fence)},}}\s*", line):
+        elif re.fullmatch(rf"{_LIST_PREFIX}{re.escape(fence[0])}{{{len(fence)},}}\s*", line):
             fence = None
     return "\n".join(out)
 
