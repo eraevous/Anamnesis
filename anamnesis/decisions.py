@@ -83,8 +83,9 @@ _ACCEPT_ANY = re.compile(r"\b(i approve|(?<!not )approved|i accept|go ahead|let'
                          r"(?<!n't )(?<!not )do it|ship it|"
                          r"let'?s do (?:that|it|this))\b", _I)
 _REJECT_START = re.compile(r"^\s*(no|nope|nah)\b", _I)
-_REJECT_ANY = re.compile(r"\b(i reject|rejected|not approved|let'?s not|don'?t do (?:that|it|this)|not that one|"
-                         r"i decline)\b", _I)
+_REJECT_ANY = re.compile(r"\b(i reject|rejected|not approved|let'?s not|not that one|i decline|"
+                         r"(?:do not|don'?t|never|not) (?:go ahead|ship it|do (?:that|it|this)|approve|accept))\b", _I)
+_NEG_BEFORE = re.compile(r"(?:\bnot|n'?t|\bnever)\s+$", _I)
 _HEDGE = re.compile(r"\b(maybe|perhaps|not sure|unsure|let me think|i'?ll think|possibly|might|probably|"
                     r"not yet)\b|\bbut\b", _I)
 
@@ -168,6 +169,11 @@ def _adopted(sentence: str, mentions: List[Tuple[str, str]]) -> List[Tuple[str, 
     return mentions + [(d, "adopted") for d, _ in mentions if d in named]
 
 
+def _accept_cue(sentence: str) -> bool:
+    """An approval phrase that is not negated ("do not go ahead", "don't ship it" are refusals)."""
+    return any(not _NEG_BEFORE.search(sentence[:m.start()]) for m in _ACCEPT_ANY.finditer(sentence))
+
+
 def _options(text: str) -> set:
     return {m.casefold() for m in _OPTION_LINE.findall(text or "")}
 
@@ -179,7 +185,7 @@ def classify_reply(text: str, proposal_text: Optional[str]) -> Optional[Tuple[st
     """
     plain = unquoted(text)
     sents = _sentences(plain)
-    acc = _first(_ACCEPT_ANY, sents) or _first(_ACCEPT_START, sents)
+    acc = next((x for x in sents if _accept_cue(x)), None) or _first(_ACCEPT_START, sents)
     rej = _first(_REJECT_ANY, sents) or _first(_REJECT_START, sents)
     if acc is None and rej is None:
         raw = _sentences(text or "")

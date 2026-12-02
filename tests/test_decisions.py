@@ -274,6 +274,10 @@ class CodexFindingsTest(unittest.TestCase):
         self.assertTrue(self.dec.dec_history("DEC-0010")[0].startswith("accepted"))
         self.assertEqual(self.dec.dec_history("DEC-0099")[0], "referenced only (a mention is not proof of adoption)")
 
+    def test_negated_approval_phrases_are_refusals(self):  # Codex at c644c45
+        for text in ("Do not go ahead.", "Don't ship it.", "Never do that.", "Do not do it.", "Don't approve it."):
+            self.assertEqual(classify_reply(text, PROPOSE)[0], "rejection", text)
+
     def test_qualification_in_a_later_sentence_keeps_the_reply_unresolved(self):
         e = next(e for e in self.dec.events() if e.message_unit_id == uid("c_r", "r2"))
         self.assertEqual(e.status, "unresolved")
