@@ -46,6 +46,7 @@ CREATE INDEX IF NOT EXISTS struct_units_ts ON struct_units(ts);
 CREATE INDEX IF NOT EXISTS struct_units_parent ON struct_units(parent_unit_id);
 CREATE TABLE IF NOT EXISTS struct_links (message_unit_id TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS struct_links_kv ON struct_links(kind, value);
+CREATE INDEX IF NOT EXISTS struct_links_unit ON struct_links(message_unit_id);
 """
 
 
@@ -171,14 +172,16 @@ def parse_period(phrase: str, *, now: datetime) -> Optional[Period]:
             if which == "last" and now.timestamp() < _month_span(y, first, 3)[1]:
                 y -= 1
         return made(_month_span(y, first, 3), m.group(0))
-    m = re.search(r"\b(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\b(?![-/])\.?(?:\s+(\d{4}))?", text)
-    # "may", "mar" and "march" are also ordinary words: alone they count only after "in", "during" etc.
-    ambiguous = m and m.group(1) in ("may", "mar", "march") and not m.group(2) and not re.search(
-        r"\b(in|during|of|last|early|late|mid)\s+" + m.group(1) + r"\b", text)
-    if m and not ambiguous:
+    # "may", "mar" and "march" are also ordinary words: alone they count only right after "in", "during"
+    # etc. An ambiguous match is skipped and the scan goes on, so "I may have said it in June" finds June.
+    for m in re.finditer(r"\b(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\b(?![-/])\.?(?:\s+(\d{4}))?", text):
+        before = text[: m.start()]
+        if m.group(1) in ("may", "mar", "march") and not m.group(2) and not re.search(
+                r"\b(in|during|of|last|early|late|mid)\s+$", before):
+            continue
         mo = _MONTHS[m.group(1)]
         y = int(m.group(2)) if m.group(2) else (now.year if mo <= now.month else now.year - 1)
-        if not m.group(2) and mo == now.month and re.search(r"\blast\s+" + m.group(1) + r"\b", text):
+        if not m.group(2) and mo == now.month and re.search(r"\blast\s+$", before):
             y -= 1  # "last December" in December is a year back, as "last winter" is
         return made(_month_span(y, mo), m.group(0))
     if "last month" in text:

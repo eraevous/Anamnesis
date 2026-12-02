@@ -105,6 +105,8 @@ class PeriodTests(unittest.TestCase):
     def test_no_time_and_ordinary_words(self):
         self.assertIsNone(parse_period("the sourdough starter", now=NOW))
         self.assertIsNone(parse_period("you may march on", now=NOW))
+        self.assertEqual(self.span("I may have mentioned it in June"), ("2026-06-01", "2026-07-01", False))
+        self.assertEqual(self.span("may I see the notes from last November"), ("2026-11-01", "2026-12-01", False))
         self.assertIsNone(parse_period("DEC-20261201-V9Y8 was accepted", now=NOW))  # an id, not December
 
 
@@ -177,6 +179,11 @@ class StructureIndexTests(unittest.TestCase):
         self.sx.add(self.f.bundles + self.f.bundles)
         self.assertEqual(self.f.ix.con.execute("SELECT count(*) FROM struct_links").fetchone()[0], before)
         self.assertEqual(self.f.ix.con.execute("SELECT count(*) FROM struct_units").fetchone()[0], 7)
+
+    def test_per_unit_link_delete_uses_an_index(self):
+        plan = " ".join(r[-1] for r in self.f.ix.con.execute(
+            "EXPLAIN QUERY PLAN DELETE FROM struct_links WHERE message_unit_id = ?", ("x",)))
+        self.assertIn("struct_links_unit", plan)
 
     def test_schema_version_is_checked(self):
         self.f.ix.con.execute("UPDATE meta SET value='old' WHERE key='structure_schema_version'")
