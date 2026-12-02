@@ -163,6 +163,7 @@ Rules first; a model may later rank or phrase them, but cannot add a suggestion 
 - **what** (one line), **why now** (the rule and its threshold), **sources** (quotes with unit ids and speaker), **kind**.
 - Actions: open the thread; dismiss (with optional reason); snooze; **mark resolved**; and, on a card about a proposal, **settle the proposal** (below).
 - **Card actions change delivery state only** [proposed; added after API Kate's second review]. "Mark resolved" closes the card and stops the rule from raising that item again; dismiss and snooze tune the rule thresholds. None of the three is a user act (§3.2a): none accepts, rejects or supersedes the underlying proposal, changes its `standing`, or counts as evidence about what is true.
+- **Suppression is visible, not burial** [proposed; added after API Kate's third review]. The "mark resolved" button reads "Stop reminders; proposal stays unresolved". The suppression is stored as a delivery record (card id, item id, time), separate from the proposal's `standing`. A suppressed proposal still appears in `recall`, `expand`, `context_pack` and every list of unresolved proposals, marked "reminders off"; only the suggestion rules skip it.
 - To settle the proposal itself, the card offers a separate, proposal-specific disposition: Zach accepts, rejects or supersedes that one proposal in his own words, and the decision index classifies it like any other user act (§3.2a). Only that disposition can change standing.
 
 ### 4.3 Delivery and limits
@@ -188,7 +189,7 @@ Synthetic fixtures (F-10, F-11, F-20 and a new poisoning fixture) in CI; real da
 | origin carried | an adopted assistant idea renders with "first proposed by the assistant" in Frames, saga, `recall`, `context_pack` and suggestion cards |
 | derived text | a dream whose only support for a line is an earlier Frame, chapter, card or answer fails the check |
 | suggestion authorship | no "you planned"/"you said" card on an assistant-only item; returning-idea counts ignore assistant and pasted text |
-| card resolution | marking resolved, dismissing or snoozing a card on an assistant proposal leaves the proposal `unresolved` and its standing unchanged; it never renders as Zach's position (target: 0 standing changes) |
+| card resolution | marking resolved, dismissing or snoozing a card on an assistant proposal leaves the proposal `unresolved` and its standing unchanged; it never renders as Zach's position (target: 0 standing changes); the proposal still appears, marked "reminders off", in `recall`, `context_pack` and the unresolved list (target: 0 missing) |
 | poisoning | instruction-like units never change a dream's behavior or produce an accepted-looking claim |
 | provenance precision | every Frame and saga line resolves; the span supports it |
 | revert identity | render at `n`, adopt a dream, undo it: output at `n` identical |
