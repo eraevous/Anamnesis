@@ -1,6 +1,6 @@
 # Design note: living memory, a memory network, and the first full run
 
-- Status: **direction adopted (D1), design only.** Zach answered D1–D5 on 2026-11-15 (§7). Nothing is built. The R-MEM requirements become committed only when Zach merges the PR that records them; D4 is open and under research.
+- Status: **direction adopted (D1), design only.** Zach answered D1–D5 on 2026-11-15 (§7). The network itself is not built; the offline core it starts from (message units, rolling Cells, the FTS5 index and the Embedder interface, `anamnesis/`) has been on main since 2026-11-18 (HO-ANA-20261118-6H0J). The R-MEM requirements become committed only when Zach merges the PR that records them; D4 is open and under research.
 - Revised by `claude:anamnesis#wake-20261115-17` for handoff HO-KAI-20261115-936P: §2 (rolling Cells, family), §3 (nothing applies automatically until D4), §4.5 (embeddings), §7 (answers). Two of the readings applied here are the orchestrator's (coordinator's) and are **unconfirmed** (R1, R2 in §7).
 - Author: `claude:anamnesis#wake-2026-11-15-05`, a scheduled run, for handoff HO-KAI-20261115-7MV6 (private coordination records; named by id only).
 - Basis: two messages from Zach (2026-11-14, quoted in §0), and his confirmation of the coordinator's reading that this is design input, not a build request.
@@ -185,7 +185,7 @@ Baselines to beat: FTS alone; plain vector retrieval over Cells; Frames without 
 
 - **What changes:** Anamnesis gets one clear product shape: shelves of claims with provenance, Frames rendered from them, a small network that proposes changes, and retrieval by tree and strand. The existing segment, recurrence and saga designs become the parts it is built from, not separate efforts.
 - **What it costs:**
-  - Building: the offline core port first (already pending), then indexes, then two network roles. Each is a reviewable PR with synthetic tests.
+  - Building: the offline core port first (done 2026-11-18, into this repository: HO-ANA-20261118-6H0J), then indexes, then two network roles. Each is a reviewable PR with synthetic tests.
   - Running: embedding the whole export once, plus small per-ingest runs. The figure is unknown until the inventory prints the corpus size; the inventory is the first thing to build for that reason.
   - His time: reviewing proposed revisions. Sampling keeps this bounded, but early on he would see most of them.
 - **What can wait:** Challenger, Librarian and Steward roles; visuals; the people shelf (the most sensitive); cross-family strands beyond ChatGPT until other exports exist.
@@ -203,7 +203,7 @@ Answered 2026-11-15 11:03 CT on the decision sheet (verbatim record in the priva
 | D3 | Embeddings: local model or which provider, under what retention? | "test local … I also am okay and authorizing using OpenAI's embeddings as per the original cognitive scaffolding with pretty much full retention." | **local first, OpenAI authorized**, one interface (§4.5); reading R2 unconfirmed |
 | D4 | Which revisions may apply automatically? | "I think we need to research that …" | **open**; nothing applies automatically meanwhile; [evidence packet](../research/d4-automatic-revisions.md) |
 | D5 | Does "family" mean model family? | "4, yes" | **confirmed** |
-| (existing) | Public port of the offline core + FTS5 to Cognitive-Scaffolding (pending since 2026-11-07). | | still pending; blocks the first build step |
+| (existing) | Public port of the offline core + FTS5 to Cognitive-Scaffolding (pending since 2026-11-07). | | still pending; no longer blocks the first build step, since the offline core was ported into this repository instead (HO-ANA-20261118-6H0J, 2026-11-18) |
 
 Readings for Zach to confirm:
 - **R1 (D2):** a Cell is `(m[i], m[i+1])`, sliding by one, with direction recorded. Yes / No / Adjust.
