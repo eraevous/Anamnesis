@@ -88,7 +88,7 @@ How this note applies it (the coordinator's reading R1, **[unconfirmed reading]*
 
 ## 3. The memory network [proposed]
 
-What Zach describes is a set of agents that circulate, read, evaluate and discuss the memory. The design question is what they may change. The answer here: **they propose; validators and Zach dispose.** The network is jobs inside the Anamnesis lane, not new Kairos lanes.
+What Zach describes is a set of agents that circulate, read, evaluate and discuss the memory. The design question is what they may change. The answer here: **they propose; validators and Zach dispose.** The network is jobs inside the Anamnesis lane, not new lanes in Kairos (Zach Rhodes's umbrella project for cognitive augmentation).
 
 ### Roles (start with two, add only when a test shows the need)
 
