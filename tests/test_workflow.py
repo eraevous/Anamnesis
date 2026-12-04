@@ -203,6 +203,17 @@ class WorkflowTests(unittest.TestCase):
         bad.write_bytes(bytes(raw))
         self.assert_refused_cleanly(bad)
 
+    def test_encrypted_zip_member_is_refused_without_a_traceback(self):
+        """Idle security cycle: a password-protected member raised RuntimeError from zipfile."""
+        raw = bytearray(self._zip_export("good.zip").read_bytes())
+        for sig, offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):  # general-purpose flags, bit 0
+            raw[raw.find(sig) + offset] |= 0x01
+        bad = self.tmp / "encrypted.zip"
+        bad.write_bytes(bytes(raw))
+        self.assert_refused_cleanly(bad)
+        with self.assertRaisesRegex(InstanceError, "encrypted"):
+            ingest_into_instance(self.inst, [bad])
+
     def test_renamed_copy_of_an_imported_export_is_not_listed_again(self):
         """Copilot review of 493be7d: the same bytes under a new name were listed again, after newer ones."""
         a, b = self.copy_as(F11, "a"), self.copy_as(F00, "b")
