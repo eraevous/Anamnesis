@@ -44,10 +44,18 @@ def read_meta(path: str | Path, key: str) -> Optional[str]:
     """One value from an index file's `meta` table, opened read-only; None if absent or unreadable."""
     try:
         con = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
-        try:
-            row = con.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
-        finally:
-            con.close()
+    except sqlite3.Error:
+        return None
+    try:
+        return _meta_value(con, key)
+    finally:
+        con.close()
+
+
+def _meta_value(con: sqlite3.Connection, key: str) -> Optional[str]:
+    """One value from the `meta` table on an open connection; None if absent or unreadable."""
+    try:
+        row = con.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
     except sqlite3.Error:
         return None
     return row[0] if row else None
@@ -134,11 +142,7 @@ def _open_verified(path: Path, digest: str) -> Optional[MessageIndex]:
         idx = MessageIndex(path)
     except (sqlite3.Error, ValueError):
         return None
-    try:
-        row = idx.con.execute("SELECT value FROM meta WHERE key = 'sources_digest'").fetchone()
-    except sqlite3.Error:
-        row = None
-    if row and row[0] == digest:
+    if _meta_value(idx.con, "sources_digest") == digest:
         return idx
     idx.close()
     return None
