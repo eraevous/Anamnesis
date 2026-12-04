@@ -59,7 +59,9 @@ properties; they do **not** score retrieval or establish that the expected answe
   [experiment and its recorded results](experiments/embedding-probe/README.md) separately: it needs
   additional dependencies, and its small dataset does not establish quality at scale. An OpenAI
   embedder is defined in the probe; its entry point builds a request payload but never sends it.
-- **A Docket comparator** in [docket](docket/README.md): a small tool that checks whether a reply was
+- **A Docket comparator** in [docket](docket/README.md). The Docket is the project's periodic
+  governance review, where its agents debate changes to the working rules and the owner ratifies them.
+  The comparator is a small tool that checks whether a reply was
   filed once, unchanged, as the original, run against synthetic cases.
 
 ## Engine (offline core)
@@ -161,5 +163,6 @@ fixture tests is not evidence that a memory system can recover or interpret real
 - [Open questions](docs/design/open-questions-2026-11-10.md) and
   [index storage](docs/research/index-storage.md): what is still undecided.
 - [Purpose and status records](.aec/records.jsonl), with their [format explained here](.aec/README.md)
-  (provisional until Zach commits them): the repository's versioned reasoning about what it is for.
+  (provisional until the owner, Zach Rhodes, commits them): the repository's versioned reasoning
+  about what it is for.
   The longer-term idea remains knowledge versioned like code, with its sources and changes visible.
