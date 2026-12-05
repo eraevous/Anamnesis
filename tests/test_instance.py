@@ -359,6 +359,26 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(r.returncode, 1)
             self.assertNotIn("Traceback", r.stderr)
 
+    def test_manifest_text_cannot_send_terminal_escapes(self):
+        """Idle security cycle 2026-12-05: a cloned instance's manifest is untrusted input, and `check`
+        printed its name, and errors printed its source paths, raw, so an ESC sequence reached the
+        terminal (here OSC 52, a clipboard write). `ask` already escaped quotes and titles (#19)."""
+        osc52 = "\x1b]52;c;ZWNobyBoaQ==\x07"
+        with tempfile.TemporaryDirectory() as tmp:
+            m = default_manifest("demo" + osc52)
+            (Path(tmp) / MANIFEST_NAME).write_text(json.dumps(m))
+            r = self.run_cli("check", tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn("\x1b", r.stdout)
+            self.assertIn("ok: demo\\x1b]52;c;ZWNobyBoaQ==\\x07", r.stdout)
+            m["sources"] = [{"kind": "chatgpt-export", "path": "missing" + osc52 + ".json"}]
+            (Path(tmp) / MANIFEST_NAME).write_text(json.dumps(m))
+            r = self.run_cli("ask", tmp, "anything")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("is listed in the manifest but missing", r.stderr)
+            self.assertNotIn("\x1b", r.stderr)
+            self.assertNotIn("\x07", r.stderr)
+
     def test_usage_error(self):
         self.assertEqual(self.run_cli().returncode, 2)
 

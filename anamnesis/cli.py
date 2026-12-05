@@ -4,6 +4,11 @@
 
 Exit codes: 0 done, 1 the instance has problems (listed on stderr), 2 usage error,
 3 `ask` found nothing in the instance to cite (so it gave no answer).
+
+A cloned instance is untrusted input like an export: every line printed here that carries text from
+an instance (its name, source paths, error messages) goes through `printable`, so a manifest cannot
+send terminal escape sequences. `ask --json` is the exception: it is data, kept exactly as the source
+has it (JSON escapes C0 controls such as ESC; C1 and bidi characters pass through as text).
 """
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ import json
 import sys
 from typing import List, Optional
 
+from .answer import printable
 from .instance import InstanceError, init_instance, load_manifest
 from .workflow import ask_instance, ingest_into_instance
 
@@ -40,40 +46,40 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         if args.command == "init":
             report = init_instance(args.path, name=args.name, demo=args.demo)
-            print(f"instance: {report.path}")
+            print(printable(f"instance: {report.path}"))
             for item in report.created:
-                print(f"  created  {item}")
+                print(printable(f"  created  {item}"))
             for item in report.kept:
-                print(f"  kept     {item}")
+                print(printable(f"  kept     {item}"))
             for item in report.demo_sources:
-                print(f"  demo     {item} (synthetic)")
+                print(printable(f"  demo     {item} (synthetic)"))
             return 0
         if args.command == "ingest":
             res = ingest_into_instance(args.path, args.exports)
             for item in res.imported:
-                print(f"  imported {item}")
+                print(printable(f"  imported {item}"))
             for item in res.already:
-                print(f"  kept     {item} (already imported)")
+                print(printable(f"  kept     {item} (already imported)"))
             state = "built" if res.built else "up to date"
             print(f"index {state}: {res.sources} source(s), {res.conversations} conversation(s), "
                   f"{res.units_indexed} message unit(s); sources digest {res.digest[:12]}")
             for note in res.notes:
-                print(f"anamnesis: note: {note}", file=sys.stderr)
+                print(printable(f"anamnesis: note: {note}"), file=sys.stderr)
             return 0
         if args.command == "ask":
             if args.limit < 1:
                 parser.error("--limit must be at least 1")
             answer, notes = ask_instance(args.path, " ".join(args.question), limit=args.limit)
             for note in notes:
-                print(f"anamnesis: note: {note}", file=sys.stderr)
+                print(printable(f"anamnesis: note: {note}"), file=sys.stderr)
             print(json.dumps(answer.to_dict(), indent=2, ensure_ascii=False) if args.json else answer.render())
             return 0 if answer.found else NO_ANSWER
         manifest = load_manifest(args.path)
-        print(f"ok: {manifest['name']} ({len(manifest['sources'])} sources)")
+        print(printable(f"ok: {manifest['name']} ({len(manifest['sources'])} sources)"))
         return 0
     except InstanceError as exc:
-        print(f"anamnesis: {exc}", file=sys.stderr)
+        print(printable(f"anamnesis: {exc}"), file=sys.stderr)
         return 1
     except (OSError, UnicodeError) as exc:  # permissions, full disk, undecodable files: reported, no traceback
-        print(f"anamnesis: {exc}", file=sys.stderr)
+        print(printable(f"anamnesis: {exc}"), file=sys.stderr)
         return 1
