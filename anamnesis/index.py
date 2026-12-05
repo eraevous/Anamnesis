@@ -20,6 +20,7 @@ from __future__ import annotations
 import sqlite3
 import unicodedata
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 from typing import Iterable, List
 
@@ -51,16 +52,9 @@ def _is_word_char(ch: str) -> bool:
 
 def query_terms(query: str) -> List[str]:
     """Words of a free-text query, split the way unicode61 splits the indexed text."""
-    terms, current = [], []
-    for ch in query:
-        if _is_word_char(ch):
-            current.append(ch)
-        elif current:
-            terms.append("".join(current))
-            current = []
-    if current:
-        terms.append("".join(current))
-    return terms
+    return ["".join(run) for is_word, run in groupby(query, _is_word_char) if is_word]
+
+
 # Dropped from a query unless nothing else is left, so "in" or "a" alone never makes a hit.
 STOPWORDS = frozenset("a an the in of to on and or for is it".split())
 
@@ -176,6 +170,6 @@ class MessageIndex:
         sql += " ORDER BY bm25(units_fts), u.message_unit_id LIMIT ?"
         params.append(int(limit))
         return [
-            Hit(r[0], r[1], r[2], r[3], r[4], r[5], -float(r[6]))
+            Hit(*r[:6], score=-float(r[6]))
             for r in self.con.execute(sql, params)
         ]
