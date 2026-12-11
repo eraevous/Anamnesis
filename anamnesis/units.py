@@ -15,6 +15,9 @@ Reviewer guide:
   lies on the path from `current_node` to the root, `alternate` otherwise, and `unknown` when the
   export names no `current_node`.
 - Behaviour is unchanged from the rescue except where noted in `conversation_key`.
+- Not ported: the rescue's manifest helpers (`bundle_hash`, `active_message_fingerprints`,
+  `summarize_bundle` and the `message-unit-manifest.v1` schema id). Nothing here writes unit
+  manifests; they came over with the 2026-11-18 port unused and were removed on 2026-12-05.
 """
 from __future__ import annotations
 
@@ -22,7 +25,6 @@ import hashlib
 import json
 import re
 import zipfile
-from collections import Counter
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -31,7 +33,6 @@ from typing import Any, Dict, List
 
 
 MESSAGE_UNIT_SCHEMA_VERSION = "anamnesis.message-unit.v1"
-MESSAGE_UNIT_MANIFEST_SCHEMA_VERSION = "anamnesis.message-unit-manifest.v1"
 
 
 class MessageUnitKind(str, Enum):
@@ -435,56 +436,6 @@ def build_conversation_message_bundle(
         messages=messages,
         skipped_node_parents=skipped_parents,
     )
-
-
-def bundle_hash(bundle: ConversationMessageBundle) -> str:
-    encoded = json.dumps(
-        bundle.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    return _hash_text(encoded)
-
-
-def active_message_fingerprints(bundle: ConversationMessageBundle) -> List[str]:
-    active = sorted(
-        (
-            message
-            for message in bundle.messages
-            if message.branch_status is BranchStatus.ACTIVE
-        ),
-        key=lambda message: message.active_branch_index or 0,
-    )
-    return [
-        f"{message.message_unit_id}:{message.content_hash or '-'}" for message in active
-    ]
-
-
-def summarize_bundle(bundle: ConversationMessageBundle) -> Dict[str, Any]:
-    role_counts = Counter(message.author_role for message in bundle.messages)
-    kind_counts = Counter(message.unit_type.value for message in bundle.messages)
-    models = {m.model_slug for m in bundle.messages if m.model_slug}
-    default_models = {m.default_model_slug for m in bundle.messages if m.default_model_slug}
-    projects = {m.project_id for m in bundle.messages if m.project_id}
-    payload: Dict[str, Any] = {
-        "message_count": len(bundle.messages),
-        "active_message_count": sum(
-            message.branch_status is BranchStatus.ACTIVE
-            for message in bundle.messages
-        ),
-        "role_counts": dict(sorted(role_counts.items())),
-        "unit_type_counts": dict(sorted(kind_counts.items())),
-        "model_slugs": sorted(models),
-        "default_model_slugs": sorted(default_models),
-        "project_ids": sorted(projects),
-    }
-    for key, value in (
-        ("default_model_slug", bundle.default_model_slug),
-        ("project_id", bundle.project_id),
-        ("project_id_source", bundle.project_id_source),
-        ("project_name", bundle.project_name),
-    ):
-        if value is not None:
-            payload[key] = value
-    return payload
 
 
 def content_text(content: Dict[str, Any]) -> str:
