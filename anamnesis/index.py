@@ -57,6 +57,8 @@ def query_terms(query: str) -> List[str]:
 
 # Dropped from a query unless nothing else is left, so "in" or "a" alone never makes a hit.
 STOPWORDS = frozenset("a an the in of to on and or for is it".split())
+# Speaker partition (memory-agent plan §2.1): the same on every index.
+ROLES = {"user": ("user",), "reply": ("assistant",)}
 
 
 @dataclass(frozen=True)
@@ -147,10 +149,20 @@ class MessageIndex:
         """How many conversations have at least one indexed unit."""
         return self.con.execute("SELECT COUNT(DISTINCT conversation_id) FROM units").fetchone()[0]
 
+    def text(self, message_unit_id: str) -> str | None:
+        """The indexed text of one unit, or None if it isn't indexed."""
+        row = self.con.execute(
+            "SELECT f.text FROM units u JOIN units_fts f ON f.rowid = u.rowid WHERE u.message_unit_id = ?",
+            (message_unit_id,),
+        ).fetchone()
+        return row[0] if row else None
+
     def search(self, query: str, *, limit: int = 10, active_only: bool = False,
-               highlight: bool = True) -> List[Hit]:
+               highlight: bool = True, role: str | None = None) -> List[Hit]:
         """Ranked hits. `highlight` marks matched words in the snippet with [ and ]; pass False
-        for a snippet that is the unit's text unchanged (apart from "…" where it is cut)."""
+        for a snippet that is the unit's text unchanged (apart from "…" where it is cut).
+        `role` is the speaker partition: "user" (the user's turns only), "reply" (assistant turns
+        only) or None (all)."""
         words = query_terms(query)
         words = [w for w in words if w.lower() not in STOPWORDS] or words
         if not words:
@@ -167,6 +179,12 @@ class MessageIndex:
         if active_only:
             sql += " AND u.branch_status = ?"
             params.append(BranchStatus.ACTIVE.value)
+        if role is not None:
+            roles = ROLES.get(role)
+            if roles is None:
+                raise ValueError(f"role must be one of {sorted(ROLES)} or None, not {role!r}")
+            sql += f" AND u.author_role IN ({','.join('?' * len(roles))})"
+            params.extend(roles)
         sql += " ORDER BY bm25(units_fts), u.message_unit_id LIMIT ?"
         params.append(int(limit))
         return [

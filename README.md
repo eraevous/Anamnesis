@@ -77,6 +77,14 @@ properties; they do **not** score retrieval or establish that the expected answe
   platform and model.
 - `index.py`: a message-level SQLite FTS5 index; hits name their unit and its branch.
 - `embedder.py`: the `Embedder` interface (`model_id`, `dim`, `embed`) and a non-semantic hashing stand-in.
+- `vectors.py`: an optional semantic index: one float32 vector per unit, in the same SQLite file, with
+  `model_id` and `dim` on every row. `role="user"` or `"reply"` searches one speaker only.
+- `fusion.py`: `hybrid_search` fuses lexical and semantic rankings by reciprocal rank fusion; each hit
+  lists the indices that found it and its rank in each. With no embedder it is lexical only.
+- `embedders_local.py`: optional local models, loaded on demand: WordLlama (`pip install
+  'anamnesis[semantic]'`, weights in the wheel, works offline) and an ONNX sentence model through
+  fastembed (`'anamnesis[semantic-onnx]'`, downloads its model on first use). Nothing else in the
+  engine needs them.
 - `answer.py`: `ingest` exports into an index and `ask` a question. The answer is extractive: each line
   quotes one unit and names its id, speaker, conversation and branch; the active path is searched first,
   alternates only when it has no hit (labelled as not the chosen reply); no hit means no answer.
@@ -94,6 +102,18 @@ from anamnesis import MessageIndex, ask, ingest
 with MessageIndex() as ix:
     ingest(ix, ["fixtures/F-00/conversation.json"])
     print(ask(ix, "what did I call emergent routing?").render())
+```
+
+```python
+from anamnesis import MessageIndex, VectorIndex, bundles_from_export, hybrid_search
+from anamnesis.embedders_local import load_embedder   # needs anamnesis[semantic]
+bundles = bundles_from_export("fixtures/F-00/conversation.json")
+with MessageIndex() as ix:
+    ix.add(bundles)
+    emb = load_embedder("wordllama")
+    VectorIndex(ix).add(bundles, emb)
+    for hit in hybrid_search(ix, "what did I call emergent routing?", embedder=emb, role="user"):
+        print(hit.message_unit_id, hit.found_by)   # e.g. {'lexical': 1, 'semantic': 2}
 ```
 
 The engine's tests use synthetic data only.
