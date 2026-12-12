@@ -502,14 +502,22 @@ def load_conversations(export_path: Path) -> List[Dict[str, Any]]:
         if shards:
             out = []
             for name in shards:
-                with zf.open(name) as f:
+                with _open_member(zf, name) as f:
                     out.extend(_as_list(json.load(f)))
             return out
         name = next((n for n in names if Path(n).name == "conversations.json"), None)
         if name is None:
             raise FileNotFoundError(f"no conversations.json in {export_path}")
-        with zf.open(name) as f:
+        with _open_member(zf, name) as f:
             return _as_list(json.load(f))
+
+
+def _open_member(zf: zipfile.ZipFile, name: str):
+    """Open one ZIP member for reading. A password-protected member is refused as a ValueError
+    (zipfile itself raises RuntimeError, which callers would not report as a bad export)."""
+    if zf.getinfo(name).flag_bits & 0x1:
+        raise ValueError(f"{name} is encrypted (password-protected); export it again without a password")
+    return zf.open(name)
 
 
 def _as_list(payload: Any) -> List[Dict[str, Any]]:
