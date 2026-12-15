@@ -148,6 +148,9 @@ def parse_period(phrase: str, *, now: datetime) -> Optional[Period]:
     """A UTC window for a time phrase, or None if it names no time. `now` must be timezone-aware."""
     text = phrase.lower()
     fuzzy = bool(_HEDGES.search(text))
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    now = now.astimezone(timezone.utc)  # derive calendar fields from the UTC instant, not the local date
     today = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
 
     def made(span: Tuple[float, float], label: str) -> Period:
@@ -238,14 +241,24 @@ class StructureIndex:
         depth: Dict[str, int] = {}
 
         def depth_of(uid: str, parent: Optional[str]) -> int:
+            """Ancestors above `uid`. Walks up only to the first ancestor with a known depth and caches the
+            whole walked chain, so a linear thread is indexed in linear time."""
             if uid in depth:
                 return depth[uid]
-            d, p, hops = 0, parent, 0
-            while p is not None and hops < 100000:
-                d, hops = d + 1, hops + 1
-                p = latest[p][2] if p in latest else None
-            depth[uid] = d
-            return d
+            chain, seen, p = [uid], {uid}, parent
+            while p is not None and p not in depth and p in latest and p not in seen:
+                chain.append(p)
+                seen.add(p)
+                p = latest[p][2]
+            if p is None or p in seen:  # root reached (a cycle can't come from a tree; treat it as a root)
+                base = 0
+            elif p in depth:
+                base = depth[p] + 1
+            else:  # a parent unit outside this call still counts as one ancestor
+                base = 1
+            for i, node in enumerate(reversed(chain)):
+                depth[node] = base + i
+            return depth[uid]
 
         with self.con:
             for uid, (bundle, u, parent) in latest.items():
