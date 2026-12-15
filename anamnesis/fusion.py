@@ -8,14 +8,24 @@ Reviewer guide:
   lexical only otherwise: the engine stays usable with nothing installed.
 - The role partition applies to every index before ranking, never after fusion, so a user-only search
   can't let model text in through one of the indices.
+- Structural indices (step 3a part 1, `StructureIndex`) join through `structure=` (plan §2.5):
+  - `period=` a specific `Period` ("in March 2026") is a **filter** on every index: a unit is kept only if
+    its time is in the window; a unit with no known time is dropped, since unknown is not "in March".
+  - a fuzzy `Period` ("around last spring") is a **rank signal**: a `time` ranking (in the window first,
+    then by distance into the margin) joins the fusion, but only over units a content index (lexical,
+    semantic, link) already found, so a time cue can boost a hit and never adds an unrelated one.
+  - `link=(kind, value)` adds a `link` ranking of units mentioning that link (by time). It can find
+    units by itself: a mention of the PR is a reason to show the unit.
+  - Each hit's `why` says, per structural index, why it matched ("time: in window", "link: pr x/y#3").
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Sequence
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .embedder import Embedder
 from .index import MessageIndex
+from .structure import DAY, Period, StructureIndex
 from .vectors import VectorIndex, role_filter
 
 RRF_K = 60
@@ -31,6 +41,7 @@ class FusedHit:
     branch_status: str = ""
     author_role: str = ""
     text: str = ""
+    why: Dict[str, str] = field(default_factory=dict)  # structural index name -> reason
 
 
 def rrf(rankings: Mapping[str, Sequence[str]], *, k: int = RRF_K) -> List[tuple]:
@@ -52,11 +63,16 @@ def rrf(rankings: Mapping[str, Sequence[str]], *, k: int = RRF_K) -> List[tuple]
 
 def hybrid_search(index: MessageIndex, query: str, *, embedder: Optional[Embedder] = None,
                   vectors: Optional[VectorIndex] = None, limit: int = 10, role: Optional[str] = None,
-                  active_only: bool = False, depth: int = 50) -> List[FusedHit]:
-    """Lexical, plus semantic when `embedder` is given, fused by RRF. `depth` hits are taken from each index."""
+                  active_only: bool = False, depth: int = 50, structure: Optional[StructureIndex] = None,
+                  period: Optional[Period] = None, link: Optional[Tuple[str, str]] = None) -> List[FusedHit]:
+    """Lexical, plus semantic when `embedder` is given, plus the structural cues, fused by RRF.
+    `depth` hits are taken from each index before any time filter."""
     role_filter(role)  # validate early
+    if (period is not None or link is not None) and structure is None:
+        raise ValueError("period= and link= need structure= (a StructureIndex over the same index)")
     rankings: Dict[str, List[str]] = {}
     meta: Dict[str, tuple] = {}
+    why: Dict[str, Dict[str, str]] = {}
     lexical = index.search(query, limit=depth, active_only=active_only, highlight=False, role=role)
     rankings["lexical"] = [h.message_unit_id for h in lexical]
     for h in lexical:
@@ -67,10 +83,34 @@ def hybrid_search(index: MessageIndex, query: str, *, embedder: Optional[Embedde
         rankings["semantic"] = [h.message_unit_id for h in semantic]
         for h in semantic:
             meta[h.message_unit_id] = (h.conversation_id, h.title, h.branch_status, h.author_role, h.text)
+    if link is not None:
+        kind, value = link
+        found = [h for h, _k, _v in structure.links(kind=kind, value=value, role=role)
+                 if not active_only or h.branch_status == "active"][: int(depth)]
+        rankings["link"] = [h.message_unit_id for h in found]
+        for h in found:
+            meta.setdefault(h.message_unit_id, (h.conversation_id, h.title, h.branch_status, h.author_role, None))
+            why.setdefault(h.message_unit_id, {})["link"] = h.why
+    if period is not None and not period.fuzzy:
+        times = structure.times(meta)
+        inside = {u for u, ts in times.items() if ts is not None and period.start <= ts < period.end}
+        rankings = {name: [u for u in ids if u in inside] for name, ids in rankings.items()}
+        for u in inside:
+            why.setdefault(u, {})["time"] = f"time: {period.label}"
+    elif period is not None:
+        lo, hi = period.widened()
+        times = structure.times(meta)
+        def distance(ts: float) -> float:
+            return max(0.0, period.start - ts, ts - (period.end - 1e-6))  # as in_period
+        near = sorted(((distance(ts), ts, u) for u, ts in times.items() if ts is not None and lo <= ts < hi))
+        rankings["time"] = [u for _d, _ts, u in near]
+        for d, _ts, u in near:
+            why.setdefault(u, {})["time"] = ("time: in window" if d == 0
+                                             else f"time: {d / DAY:.0f} days outside window")
     out = []
     for uid, score, found in rrf(rankings)[: int(limit)]:
         conv, title, status, role_, text = meta[uid]
         if text is None:
             text = index.text(uid)
-        out.append(FusedHit(uid, score, found, conv, title, status, role_, text or ""))
+        out.append(FusedHit(uid, score, found, conv, title, status, role_, text or "", dict(why.get(uid, {}))))
     return out

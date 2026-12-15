@@ -81,6 +81,9 @@ properties; they do **not** score retrieval or establish that the expected answe
   `model_id` and `dim` on every row. `role="user"` or `"reply"` searches one speaker only.
 - `fusion.py`: `hybrid_search` fuses lexical and semantic rankings by reciprocal rank fusion; each hit
   lists the indices that found it and its rank in each. With no embedder it is lexical only.
+  With `structure=` (a `StructureIndex`), a specific `period=` filters every index, a fuzzy one boosts
+  hits a content index already found (never adds a time-only hit), and `link=(kind, value)` adds
+  the units that mention that link; each hit's `why` says why it matched.
 - `embedders_local.py`: optional local models, loaded on demand: WordLlama (`pip install
   'anamnesis[semantic]'`, weights in the wheel, works offline) and an ONNX sentence model through
   fastembed (`'anamnesis[semantic-onnx]'`, downloads its model on first use). Nothing else in the

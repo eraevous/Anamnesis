@@ -297,6 +297,17 @@ class StructureIndex:
             f" WHERE 1 = 1{clause} ORDER BY u.ts, u.message_unit_id, l.rowid", params).fetchall()
         return [(StructHit(*r[:6], f"link: {r[6]} {r[7]}"), r[6], r[7]) for r in rows]
 
+    def times(self, uids: Iterable[str]) -> Dict[str, Optional[float]]:
+        """{unit id: UTC epoch seconds or None} for the ids that have a row; ids without a row are left out."""
+        ids = list(dict.fromkeys(uids))
+        out: Dict[str, Optional[float]] = {}
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            rows = self.con.execute(f"SELECT message_unit_id, ts FROM struct_units WHERE message_unit_id IN"
+                                    f" ({','.join('?' * len(chunk))})", chunk).fetchall()
+            out.update({r[0]: r[1] for r in rows})
+        return out
+
     def _one(self, uid: str):
         row = self.con.execute(f"SELECT {self._COLS}, u.parent_unit_id FROM struct_units u WHERE message_unit_id = ?",
                                (uid,)).fetchone()
