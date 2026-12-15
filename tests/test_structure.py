@@ -193,3 +193,39 @@ class StructureIndexTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFindingTests(unittest.TestCase):
+    """Codex findings on #45 (2026-12-15), in this module's code."""
+
+    def test_non_utc_now_uses_the_utc_instant(self):
+        from datetime import timedelta
+        local = datetime(2026, 12, 1, 0, 30, tzinfo=timezone(timedelta(hours=14)))
+        self.assertEqual(parse_period("yesterday", now=local), parse_period("yesterday", now=local.astimezone(timezone.utc)))
+        self.assertEqual(datetime.fromtimestamp(parse_period("yesterday", now=local).start, timezone.utc).date().isoformat(),
+                         "2026-11-29")
+
+    def test_naive_now_is_refused(self):
+        with self.assertRaises(ValueError):
+            parse_period("yesterday", now=datetime(2026, 12, 1))
+
+    def test_long_linear_thread_depths_are_linear_time(self):
+        import time
+        nodes, parent = [], "root"
+        for i in range(12000):
+            nodes.append((f"m{i}", parent, "user" if i % 2 == 0 else "assistant", "", t(2026, 1, 1) + i))
+            parent = f"m{i}"
+        with tempfile.TemporaryDirectory() as tmp:
+            bundles = bundles_from_export(write_tree(tmp, [("c_long", "long", parent, nodes)]))
+            ix = MessageIndex()
+            try:
+                sx = StructureIndex(ix)
+                started = time.perf_counter()
+                sx.add(bundles)
+                elapsed = time.perf_counter() - started
+                depths = dict(ix.con.execute("SELECT message_unit_id, depth FROM struct_units").fetchall())
+            finally:
+                ix.close()
+        self.assertEqual(depths[uid("c_long", "m0")], 0)
+        self.assertEqual(depths[uid("c_long", "m11999")], 11999)
+        self.assertLess(elapsed, 3.0)  # the quadratic walk took over 3 s here at 12000 units; the linear one well under 1 s
