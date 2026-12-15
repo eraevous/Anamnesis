@@ -219,7 +219,7 @@ The thread's point [thread]: an end-to-end score hides which layer failed. Each 
 
 ## 9. Requirements as records
 
-The rules above are appended to `.aec/records.jsonl` as `provisional` requirement records (`R-SEG-*`, `R-EV-*`, `R-CLM-*`, `R-EVAL-*`), each `serves: P0@2`, so the Telosmith records→spec derivation (HO-AEC-20261110-DW5N) can read them later. They are proposals; none is committed.
+The rules above are appended to `.aec/records.jsonl` as `provisional` requirement records (`R-SEG-*`, `R-EV-*`, `R-CLM-*`, `R-EVAL-*`), each `serves: P0@2`, so the records→spec derivation in Telosmith (the requirements-traceability tool that reads these records) (HO-AEC-20261110-DW5N) can read them later. They are proposals; none is committed.
 
 ## 10. Dissent review (AGENTS.md Drift, five questions)
 

@@ -28,7 +28,7 @@ Reviewer guide:
 from __future__ import annotations
 
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable, List, Tuple
 
@@ -60,14 +60,7 @@ class Citation:
         return self.branch_status == BranchStatus.ACTIVE.value
 
     def to_dict(self) -> dict:
-        return {
-            "message_unit_id": self.message_unit_id,
-            "conversation_id": self.conversation_id,
-            "title": self.title,
-            "author_role": self.author_role,
-            "branch_status": self.branch_status,
-            "quote": self.quote,
-        }
+        return asdict(self)  # the six fields, in declaration order
 
 
 @dataclass(frozen=True)

@@ -273,3 +273,10 @@ class SharedHelperTests(unittest.TestCase):
             junk.write_text("not a database")
             self.assertIsNone(read_meta(junk, "schema_version"))
             self.assertEqual(junk.read_text(), "not a database")  # read-only: left as it was
+
+    def test_read_meta_is_none_for_a_missing_file_and_does_not_create_it(self):
+        from anamnesis.storage import read_meta
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "absent.sqlite"
+            self.assertIsNone(read_meta(missing, "schema_version"))
+            self.assertFalse(missing.exists())

@@ -14,7 +14,7 @@
 
 ## 1. The problem
 
-Detailed records are many and flat. A question like "why did we stop stacking PRs?" or "when did Anamnesis become a lane (an agent) again?" currently means grepping hundreds of ledger lines, handoffs and status files, or rereading long threads. [record: the private decision ledger had 205 lines on 2026-11-11.] A flat search returns hits without the situation they came from. A summary gives the situation but loses the detail, and summaries tend to settle disagreements that were never settled [record: Abigail's input to the Docket (the governance review, then called the Convention) §5, "summaries should preserve conflicts rather than silently settle them"].
+Detailed records are many and flat. A question like "why did we stop stacking PRs?" or "when did Anamnesis become a lane (an agent) again?" currently means grepping hundreds of ledger lines, handoffs and status files, or rereading long threads. [record: the private decision ledger had 205 lines on 2026-11-11.] A flat search returns hits without the situation they came from. A summary gives the situation but loses the detail, and summaries tend to settle disagreements that were never settled [record: the input of Abigail (an agent on OpenAI's models) to the Docket (the governance review, then called the Convention) §5, "summaries should preserve conflicts rather than silently settle them"].
 
 The saga is the middle layer: a short narrative that says what happened and when, where every sentence points down to the records that support it. You read the story to find the place, then descend to the evidence.
 
@@ -22,7 +22,7 @@ The saga is the middle layer: a short narrative that says what happened and when
 
 | Object | What it is | Size |
 |---|---|---|
-| **Saga** | The whole story for one scope (Kairos, or one project). One file per scope. | grows; one page per few weeks |
+| **Saga** | The whole story for one scope (Kairos, Zach Rhodes's umbrella project for cognitive augmentation, or one of its projects). One file per scope. | grows; one page per few weeks |
 | **Arc** | A theme that runs across chapters (e.g. "dispatch and receipts", "memory"). Arcs are tags, not containers. | a name + one line |
 | **Chapter** | A dated span with a beginning and an end. The retrieval unit. | 150–400 words |
 | **Beat** | One sentence or bullet inside a chapter. The citation unit. Every beat carries at least one locator. | one line |
@@ -94,7 +94,7 @@ A small stdlib script, `saga_check`, to be built later (not in this PR):
 - Eligibility (PR1 §4): generated summaries are not eligible as `core` evidence. The saga is a generated summary, so **it can never be cited as evidence**, only used to find evidence. This is the same rule from the other side.
 
 ## 9. What this does not do
-- It doesn't replace the ledgers, handoffs or Telosmith records.
+- It doesn't replace the ledgers, handoffs or Telosmith records (Telosmith is the requirements-traceability tool: purposes, requirements, claims, code).
 - It doesn't decide anything. A beat that reports a decision cites it.
 - It doesn't contain personal or employer material. The Kairos saga lives in the private records. This public repo holds the design and synthetic fixtures only.
 
