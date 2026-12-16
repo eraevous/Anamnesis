@@ -16,7 +16,8 @@ Reviewer guide:
     then by distance into the margin) joins the fusion, but only over units a content index (lexical,
     semantic, link) already found, so a time cue can boost a hit and never adds an unrelated one.
   - `link=(kind, value)` adds a `link` ranking of units mentioning that link (by time). It can find
-    units by itself: a mention of the PR is a reason to show the unit.
+    units by itself: a mention of the PR is a reason to show the unit. A `pr`, `issue` or `ref` link
+    matches all three kinds for the same `owner/repo#N`.
   - Each hit's `why` says, per structural index, why it matched ("time: in window", "link: pr x/y#3").
 """
 from __future__ import annotations
@@ -60,6 +61,9 @@ def rrf(rankings: Mapping[str, Sequence[str]], *, k: int = RRF_K) -> List[tuple]
             scores[uid] = scores.get(uid, 0.0) + 1.0 / (k + rank)
             found.setdefault(uid, {})[name] = rank
     return [(uid, scores[uid], found[uid]) for uid in sorted(scores, key=lambda u: (-scores[u], u))]
+
+
+_NUMBERED = ("pr", "issue", "ref")
 
 
 def hybrid_search(index: MessageIndex, query: str, *, embedder: Optional[Embedder] = None,
@@ -109,8 +113,17 @@ def hybrid_search(index: MessageIndex, query: str, *, embedder: Optional[Embedde
             meta[h.message_unit_id] = (h.conversation_id, h.title, h.branch_status, h.author_role, h.text)
     if link is not None:
         kind, value = link
-        every = [h for h, _k, _v in structure.links(kind=kind, value=value, role=role)
-                 if not active_only or h.branch_status == "active"]
+        # `owner/repo#N` is one number whether a URL said pull or issues or the text left it bare (`ref`),
+        # so a numbered link matches all three kinds; otherwise a bare mention would be lost.
+        kinds = _NUMBERED if kind in _NUMBERED else (kind,)
+        seen: set = set()
+        every = []
+        for k in kinds:
+            for h, _k, _v in structure.links(kind=k, value=value, role=role):
+                if h.message_unit_id not in seen and (not active_only or h.branch_status == "active"):
+                    seen.add(h.message_unit_id)
+                    every.append(h)
+        every.sort(key=lambda h: (h.ts is None, h.ts or 0.0, h.message_unit_id))
         found = in_window(every, lambda h: h.message_unit_id)[:depth]
         rankings["link"] = [h.message_unit_id for h in found]
         for h in found:
