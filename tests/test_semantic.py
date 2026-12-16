@@ -163,6 +163,30 @@ class VectorIndexTests(unittest.TestCase):
                                        (unit_id, emb.model_id)).fetchone()[0]
         self.assertEqual(stored, 1)
 
+    def test_units_without_content_hash_still_detect_text_changes(self):
+        # Copilot review of #45: with content_hash None on both versions, None == None skipped re-embedding
+        # and the search join paired the old vector with the new text.
+        import dataclasses
+
+        def unhashed(bundles):
+            return [dataclasses.replace(b, messages=[dataclasses.replace(u, content_hash=None) for u in b.messages])
+                    for b in bundles]
+
+        a, b = HashingEmbedder(64), SynonymEmbedder()
+        old = unhashed(self.f.bundles)
+        self.f.ix.add(old)
+        self.vix.add(old, a)
+        self.vix.add(old, b)
+        edited = unhashed(self._edited_bundles())
+        self.f.ix.add(edited)
+        rye = "Rye loaves need a long cold proof."
+        # model b holds only the old text's vector: it must not rank the new text
+        self.assertNotIn(rye, [h.text for h in self.vix.search("sourdough starter smells of acetone", b, role="user")])
+        # re-adding re-embeds exactly the changed unit for model a
+        self.assertEqual(self.vix.add(edited, a), 1)
+        self.assertEqual(self.vix.search("rye loaves cold proof", a, role="user")[0].text, rye)
+        self.assertEqual(self.vix.add(edited, a), 0)  # unchanged text stays cached
+
     def test_pure_python_and_numpy_rank_the_same(self):
         emb = HashingEmbedder(64)
         self.vix.add(self.f.bundles, emb)

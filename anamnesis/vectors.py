@@ -17,6 +17,7 @@ Reviewer guide:
 """
 from __future__ import annotations
 
+import hashlib
 import importlib
 import math
 from array import array
@@ -78,6 +79,14 @@ def role_filter(role: Optional[str]) -> Optional[tuple]:
     return ROLES[role]
 
 
+def text_fingerprint(content_hash: Optional[str], text: str) -> str:
+    """What a vector was made from: the unit's `content_hash` when it has one, else a digest of the text.
+    Never NULL, so a unit without a hash whose text changes can't match its old vector."""
+    if content_hash:
+        return content_hash
+    return "text-sha256:" + hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
 class VectorIndex:
     """Vectors for the units of one `MessageIndex`, in the same database."""
 
@@ -110,7 +119,7 @@ class VectorIndex:
                 "SELECT content_hash FROM vectors WHERE message_unit_id = ? AND model_id = ?",
                 (unit.message_unit_id, embedder.model_id),
             ).fetchone()
-            if row and row[0] == unit.content_hash:
+            if row and row[0] == text_fingerprint(unit.content_hash, unit.text):
                 continue
             todo.append(unit)
         written = 0
@@ -126,7 +135,8 @@ class VectorIndex:
                     self.con.execute(
                         "INSERT OR REPLACE INTO vectors(message_unit_id, model_id, dim, content_hash, vec)"
                         " VALUES (?, ?, ?, ?, ?)",
-                        (unit.message_unit_id, embedder.model_id, embedder.dim, unit.content_hash, _pack(vec)),
+                        (unit.message_unit_id, embedder.model_id, embedder.dim,
+                         text_fingerprint(unit.content_hash, unit.text), _pack(vec)),
                     )
                     written += 1
         return written
@@ -146,10 +156,9 @@ class VectorIndex:
         if not query.strip():
             return []
         sql = ("SELECT v.message_unit_id, u.conversation_id, u.title, u.branch_status, u.author_role,"
-               " f.text, v.vec FROM vectors v JOIN units u ON u.message_unit_id = v.message_unit_id"
-               " JOIN units_fts f ON f.rowid = u.rowid WHERE v.model_id = ? AND v.dim = ?"
-               # a vector made from an older version of the unit's text is stale: never use it
-               " AND v.content_hash IS u.content_hash")
+               " f.text, v.vec, v.content_hash, u.content_hash FROM vectors v"
+               " JOIN units u ON u.message_unit_id = v.message_unit_id"
+               " JOIN units_fts f ON f.rowid = u.rowid WHERE v.model_id = ? AND v.dim = ?")
         params: list = [embedder.model_id, embedder.dim]
         if roles:
             sql += f" AND u.author_role IN ({','.join('?' * len(roles))})"
@@ -157,7 +166,8 @@ class VectorIndex:
         if active_only:
             sql += " AND u.branch_status = ?"
             params.append(BranchStatus.ACTIVE.value)
-        rows = self.con.execute(sql, params).fetchall()
+        # a vector made from an older version of the unit's text is stale: never use it
+        rows = [r for r in self.con.execute(sql, params).fetchall() if r[7] == text_fingerprint(r[8], r[5])]
         if not rows:
             return []
         q = embedder.embed([query])[0]
