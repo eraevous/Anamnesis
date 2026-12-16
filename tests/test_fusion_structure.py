@@ -70,6 +70,13 @@ class FusionStructureTests(unittest.TestCase):
         self.assertEqual([h.message_unit_id for h in hits], [uid("c_spring", "s2b")])
         self.assertEqual(self.search("zzzunmatched", link=("ref", "example-org/garden#9"), active_only=True), [])
 
+    def test_numbered_link_matches_pr_issue_and_bare_ref(self):
+        # Codex review of #46 (b34a44a): resolving a cue to `pr` lost a bare `owner/repo#N` mention (`ref`).
+        hits = self.search("zzzunmatched", link=("pr", "example-org/garden#9"))
+        self.assertEqual([h.message_unit_id for h in hits], [uid("c_spring", "s2b")])
+        hits = self.search("zzzunmatched", link=("ref", "example-org/garden#7"))
+        self.assertEqual([h.message_unit_id for h in hits], [uid("c_spring", "s2")])
+
     def test_specific_period_is_applied_before_the_depth_cap(self):
         # Copilot review of #45: out-of-window matches filling `depth` hid the only in-window match.
         spring = parse_period("last spring", now=NOW)
