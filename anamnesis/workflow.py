@@ -17,6 +17,10 @@ Reviewer guide:
 - `privacy.sealed` and `privacy.opaque` are recorded but not enforced (a proposal awaiting Zach); when
   either is non-empty the report says so instead of pretending they were applied.
 - Each ingest writes one run record to `runs/`.
+- `recall_instance(path, cue)` (memory-agent step 4, thin slice) opens the same index and adds the
+  structural tables (`StructureIndex`: time, thread, links) to it the first time, marked in its meta table
+  with the sources digest they were built from; later recalls reuse them. They are derived from the same
+  sources as the index, like it, so a changed source means a new index and a new build.
 """
 from __future__ import annotations
 
@@ -33,6 +37,8 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
 from .answer import Answer, ask, ingest
+from .recall import Recall, recall
+from .structure import StructureIndex
 from .index import MessageIndex
 from .instance import (
     DEFAULT_IN_REPO_INDEX, MANIFEST_NAME, InstanceError, _refuse_redirects, load_manifest, validate_manifest,
@@ -208,6 +214,34 @@ def ask_instance(path: str | Path, question: str, *, limit: int = 3) -> Tuple[An
         if built:
             notes.insert(0, "index rebuilt from the instance's sources")
         return ask(idx, question, limit=limit), notes
+    finally:
+        idx.close()
+
+
+def recall_instance(path: str | Path, cue: str, *, limit: int = 5,
+                    now: Optional[datetime] = None) -> Tuple[Recall, List[str]]:
+    """Candidates for a half-memory cue from the instance's sources. Returns the result and notes."""
+    root = _root(path)
+    manifest = load_manifest(root)
+    notes = _privacy_notes(manifest)
+    idx, built, digest, _ = _open(root, manifest)
+    try:
+        if built:
+            notes.insert(0, "index rebuilt from the instance's sources")
+        sx = StructureIndex(idx)
+        row = idx.con.execute("SELECT value FROM meta WHERE key = 'structure_sources_digest'").fetchone()
+        if row is None or row[0] != digest:
+            for f in _source_files(root, manifest):
+                try:
+                    sx.add(bundles_from_export(f))
+                except EXPORT_ERRORS as exc:
+                    rel = f.relative_to(root).as_posix()
+                    raise InstanceError(f"source {rel} is not a readable ChatGPT export: {exc}") from exc
+            with idx.con:
+                idx.con.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('structure_sources_digest', ?)",
+                                (digest,))
+            notes.append("time, thread and link tables built from the instance's sources")
+        return recall(idx, cue, now=now or datetime.now(timezone.utc), structure=sx, limit=limit), notes
     finally:
         idx.close()
 

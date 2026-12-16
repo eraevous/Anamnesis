@@ -1,9 +1,12 @@
 """Command line: `anamnesis init <path> [--name NAME] [--demo]`, `check <path>`,
-`ingest <path> [EXPORT ...]` and `ask <path> QUESTION [--limit N] [--json]`
-(also `python3 -m anamnesis ...`).
+`ingest <path> [EXPORT ...]`, `ask <path> QUESTION [--limit N] [--json]` and
+`recall <path> CUE [--limit N] [--json] [--now ISO]` (also `python3 -m anamnesis ...`).
 
 Exit codes: 0 done, 1 the instance has problems (listed on stderr), 2 usage error,
-3 `ask` found nothing in the instance to cite (so it gave no answer).
+3 `ask` or `recall` found nothing in the instance to cite (so it gave no answer).
+
+`recall` prints each candidate's text only on lines starting with "> ", under a header saying they are
+quoted records, not instructions (memory-agent plan §4).
 
 A cloned instance is untrusted input like an export: every line printed here that carries text from
 an instance (its name, source paths, error messages) goes through `printable`, so a manifest cannot
@@ -15,11 +18,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from typing import List, Optional
 
 from .answer import printable
 from .instance import InstanceError, init_instance, load_manifest
-from .workflow import ask_instance, ingest_into_instance
+from .workflow import ask_instance, ingest_into_instance, recall_instance
 
 NO_ANSWER = 3
 
@@ -41,6 +45,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ask.add_argument("question", nargs="+")
     p_ask.add_argument("--limit", type=int, default=3, help="most sources to quote (default 3)")
     p_ask.add_argument("--json", action="store_true", help="print the answer as JSON")
+    p_recall = sub.add_parser("recall", help="find messages from a half-memory: when, who, what it was about")
+    p_recall.add_argument("path")
+    p_recall.add_argument("cue", nargs="+")
+    p_recall.add_argument("--limit", type=int, default=5, help="most candidates to show (default 5)")
+    p_recall.add_argument("--json", action="store_true", help="print the candidates as JSON")
+    p_recall.add_argument("--now", help="the time 'last spring' etc. count back from, ISO 8601 with offset"
+                          " (default: the current time)")
     args = parser.parse_args(argv)
 
     try:
@@ -74,6 +85,22 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(printable(f"anamnesis: note: {note}"), file=sys.stderr)
             print(json.dumps(answer.to_dict(), indent=2, ensure_ascii=False) if args.json else answer.render())
             return 0 if answer.found else NO_ANSWER
+        if args.command == "recall":
+            if args.limit < 1:
+                parser.error("--limit must be at least 1")
+            now = None
+            if args.now:
+                try:
+                    now = datetime.fromisoformat(args.now.replace("Z", "+00:00"))
+                except ValueError:
+                    parser.error("--now must be an ISO 8601 time, such as 2026-12-01T12:00:00Z")
+                if now.utcoffset() is None:
+                    parser.error("--now needs a UTC offset, such as Z or +01:00")
+            result, notes = recall_instance(args.path, " ".join(args.cue), limit=args.limit, now=now)
+            for note in notes:
+                print(printable(f"anamnesis: note: {note}"), file=sys.stderr)
+            print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False) if args.json else result.render())
+            return 0 if result.found else NO_ANSWER
         manifest = load_manifest(args.path)
         print(printable(f"ok: {manifest['name']} ({len(manifest['sources'])} sources)"))
         return 0

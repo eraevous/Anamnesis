@@ -22,6 +22,7 @@ from .embedder import Embedder, HashingEmbedder
 from .vectors import VectorHit, VectorIndex
 from .fusion import FusedHit, hybrid_search, rrf
 from .answer import Answer, Citation, IngestReport, ask, ingest
+from .recall import Candidate, Facets, Recall, narrow, recall, split_cue
 from .storage import CacheStore, IndexStore, InRepoStore, open_index, sources_digest
 from .instance import INSTANCE_LAYOUT, INSTANCE_SCHEMA_VERSION, InstanceError, init_instance, load_manifest, validate_manifest
 
@@ -31,6 +32,7 @@ __all__ = [
     "Cell", "cells_for_bundle", "Hit", "MessageIndex", "fts5_available", "Embedder", "HashingEmbedder",
     "VectorHit", "VectorIndex", "FusedHit", "hybrid_search", "rrf",
     "Answer", "Citation", "IngestReport", "ask", "ingest",
+    "Candidate", "Facets", "Recall", "narrow", "recall", "split_cue",
     "CacheStore", "IndexStore", "InRepoStore", "open_index", "sources_digest",
     "INSTANCE_LAYOUT", "INSTANCE_SCHEMA_VERSION", "InstanceError", "init_instance", "load_manifest", "validate_manifest",
 ]

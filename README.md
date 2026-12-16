@@ -132,7 +132,14 @@ python3 -m anamnesis init ~/demo --demo      # a demo instance from the syntheti
 python3 -m anamnesis check ~/memory          # validate the manifest
 python3 -m anamnesis ingest ~/memory ~/Downloads/chatgpt-export.zip   # import an export, build the index
 python3 -m anamnesis ask ~/memory "what did we decide about backups?"  # quoted, cited answer
+python3 -m anamnesis recall ~/memory "I think I said something about backups last spring"  # candidates, each with why
 ```
+
+`recall` (memory-agent step 4, first slice) splits a half-memory into facets by rule: a time phrase
+(a filter when plain, a rank signal when hedged), a speaker ("I said" / "you suggested"), a PR, repo, URL
+or file, and the remaining words. Each candidate is quoted with its source and the reasons it matched;
+quoted text is printed only on `> ` lines under a notice that it is data, not instructions. In code,
+`narrow(result, "the later one")` or `"not the garden one"` refines a result without searching again.
 
 `pip install .` from a checkout installs the same commands as `anamnesis ...` (no dependencies).
 `ingest` copies each export into `sources/imported/` (named by its SHA-256, so exports that share
