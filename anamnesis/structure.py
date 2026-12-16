@@ -176,14 +176,16 @@ def parse_period(phrase: str, *, now: datetime) -> Optional[Period]:
     def made(span: Tuple[float, float], label: str) -> Period:
         return Period(span[0], span[1], fuzzy, label)
 
-    m = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", text)
-    if m:
-        y, mo, d = map(int, m.groups())
-        start = _utc(y, mo, d)
+    # A date-shaped string that is no calendar date ("ticket 2026-13", "2026-02-30") is skipped, not fatal.
+    for m in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", text):
+        try:
+            start = _utc(*map(int, m.groups()))
+        except ValueError:
+            continue
         return made((start, start + DAY), m.group(0))
-    m = re.search(r"\b(\d{4})-(\d{2})\b", text)
-    if m:
-        return made(_month_span(int(m.group(1)), int(m.group(2))), m.group(0))
+    for m in re.finditer(r"\b(\d{4})-(\d{2})\b(?!-\d)", text):
+        if 1 <= int(m.group(2)) <= 12 and int(m.group(1)) >= 1:
+            return made(_month_span(int(m.group(1)), int(m.group(2))), m.group(0))
     # "fall" is also an ordinary verb ("fall back to lexical search"): alone it counts only after "in", "the",
     # "during" etc. or before a year. An ambiguous match is skipped and the scan goes on, as for months.
     for m in re.finditer(r"\b(this|last)\s+(spring|summer|autumn|fall|winter)\b|\b(spring|summer|autumn|fall|winter)(?:\s+(?:of\s+)?(\d{4}))?\b", text):

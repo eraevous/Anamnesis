@@ -284,3 +284,14 @@ class CopilotFindingTests(unittest.TestCase):
                 sx.children(s3, role="system")
         finally:
             f.close()
+
+
+class CodexInvalidDateTests(unittest.TestCase):
+    """Codex re-review of #31 at 21496c4: an invalid date-shaped match raised instead of being skipped."""
+
+    def test_invalid_dates_are_skipped_and_the_scan_goes_on(self):
+        self.assertIsNone(parse_period("ticket 2026-13", now=NOW))
+        self.assertIsNone(parse_period("notes on 2026-02-30", now=NOW))
+        self.assertEqual(parse_period("ticket 2026-13, written in June", now=NOW).label, "june")
+        self.assertEqual(parse_period("2026-02-30 or 2026-03-01", now=NOW).label, "2026-03-01")
+        self.assertEqual(parse_period("ticket 2026-13 from 2026-04", now=NOW).label, "2026-04")
