@@ -191,3 +191,41 @@ class InstanceRecallTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CopilotRecallFindingTests(unittest.TestCase):
+    """Copilot findings on #46 (2026-12-16 15:36Z, at c23a91d)."""
+
+    def setUp(self):
+        self.f = Fixture()
+        self.addCleanup(self.f.close)
+
+    def test_hedge_covers_my_message_too(self):
+        f = split_cue("I think my message mentioned lanes", now=NOW)
+        self.assertIsNone(f.role)
+        self.assertEqual(split_cue("my message mentioned lanes", now=NOW).role, "user")
+
+    def test_a_dated_file_path_is_a_file_not_a_time(self):
+        f = split_cue("where did reports/2026-04.md come up", now=NOW, structure=self.f.sx)
+        self.assertIsNone(f.period)
+        self.assertEqual(f.link, ("file", "reports/2026-04.md"))
+
+    def test_bare_owner_repo_the_index_knows_is_a_repo_facet(self):
+        f = split_cue("something in example-org/garden", now=NOW, structure=self.f.sx)
+        self.assertEqual(f.link, ("repo", "example-org/garden"))
+        self.assertEqual(f.query, "")
+        r = recall(self.f.ix, "something in example-org/garden", now=NOW, structure=self.f.sx)
+        self.assertTrue(r.found)
+        self.assertTrue(all(any(w.startswith("link: repo") for w in c.matched) for c in r.candidates))
+        # an unknown a/b stays words: "and/or" is no repository
+        self.assertIsNone(split_cue("beds and/or paths", now=NOW, structure=self.f.sx).link)
+
+    def test_words_are_split_as_the_index_splits(self):
+        import unicodedata
+        decomposed = unicodedata.normalize("NFD", "cafés")
+        self.assertEqual(split_cue(f"the {decomposed} plan", now=NOW).query.split(), [decomposed, "plan"])
+
+    def test_about_with_a_modifier_keeps_the_month_fuzzy(self):
+        for cue in ("lanes about last April", "lanes about early April"):
+            self.assertTrue(split_cue(cue, now=NOW).period.fuzzy, cue)
+        self.assertFalse(split_cue("something about lanes in April", now=NOW).period.fuzzy)
