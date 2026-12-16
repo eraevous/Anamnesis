@@ -90,9 +90,12 @@ def _ts(value) -> Optional[float]:
         return float(value)
     except (TypeError, ValueError):
         try:
-            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+            when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
         except ValueError:
             return None
+        if when.tzinfo is None:  # a naive timestamp is UTC, never the host's zone, so rebuilds agree
+            when = when.replace(tzinfo=timezone.utc)
+        return when.timestamp()
 
 
 # ---- links -------------------------------------------------------------------------------------
@@ -100,6 +103,23 @@ _URL = re.compile(r"https?://[^\s<>\"'`]+", re.I)
 _GH = re.compile(r"^https?://(?:www\.)?github\.com/([\w.-]+)/([\w.-]+)(?:/(pull|issues)/(\d+))?", re.I)
 _REF = re.compile(r"(?<![\w/.-])([A-Za-z0-9][\w.-]*/[\w.-]+)#(\d+)\b")
 _FILE = re.compile(r"(?<![\w/.@~-])((?:~?/)?(?:[\w.-]+/)*[\w.-]+\.(?:py|md|json|jsonl|toml|ya?ml|txt|csv|tsv|js|ts|sh|sql|html|ipynb))\b")
+
+
+_CLOSERS = {")": "(", "]": "[", "}": "{"}
+
+
+def _trim_url(url: str) -> str:
+    """Drop trailing punctuation, but a closing bracket only when it has no partner inside the URL, so
+    `.../Python_(programming_language)` and `http://[::1]` keep theirs and `(see https://x.org/a)` loses it."""
+    while url:
+        last = url[-1]
+        if last in ".,;:!?'\"":
+            url = url[:-1]
+        elif last in _CLOSERS and url.count(last) > url.count(_CLOSERS[last]):
+            url = url[:-1]
+        else:
+            break
+    return url
 
 
 def extract_links(text: str) -> List[Tuple[str, str]]:
@@ -111,7 +131,7 @@ def extract_links(text: str) -> List[Tuple[str, str]]:
             out.append((kind, value))
 
     for m in _URL.finditer(text or ""):
-        url = m.group(0).rstrip(".,;:!?)]}'\"")
+        url = _trim_url(m.group(0))
         put("url", url)
         gh = _GH.match(url)
         if gh:
@@ -164,9 +184,13 @@ def parse_period(phrase: str, *, now: datetime) -> Optional[Period]:
     m = re.search(r"\b(\d{4})-(\d{2})\b", text)
     if m:
         return made(_month_span(int(m.group(1)), int(m.group(2))), m.group(0))
-    m = re.search(r"\b(this|last)\s+(spring|summer|autumn|fall|winter)\b|\b(spring|summer|autumn|fall|winter)(?:\s+(?:of\s+)?(\d{4}))?\b", text)
-    if m:
+    # "fall" is also an ordinary verb ("fall back to lexical search"): alone it counts only after "in", "the",
+    # "during" etc. or before a year. An ambiguous match is skipped and the scan goes on, as for months.
+    for m in re.finditer(r"\b(this|last)\s+(spring|summer|autumn|fall|winter)\b|\b(spring|summer|autumn|fall|winter)(?:\s+(?:of\s+)?(\d{4}))?\b", text):
         which, season = (m.group(1), m.group(2)) if m.group(2) else (None, m.group(3))
+        if season == "fall" and not which and not m.group(4) and not re.search(
+                r"\b(in|during|of|the|early|late|mid|next)\s+$", text[: m.start()]):
+            continue
         first = _SEASONS[season]
         if m.group(4):
             y = int(m.group(4))
@@ -317,26 +341,32 @@ class StructureIndex:
             raise KeyError(uid)
         return row
 
-    def path(self, uid: str) -> List[StructHit]:
-        """The unit and its ancestors, root first."""
+    def path(self, uid: str, *, role: Optional[str] = None) -> List[StructHit]:
+        """The unit and its ancestors, root first. With `role`, the walk still passes through ancestors of
+        either speaker and only the hits are filtered."""
+        _role_clause(role)  # validate
+        keep = None if role is None else _ROLES[role]
         out, row, seen = [], self._one(uid), set()
         while row is not None and row[0] not in seen:
             seen.add(row[0])
-            out.append(StructHit(*row[:6], "thread: path"))
+            if keep is None or row[3] in keep:
+                out.append(StructHit(*row[:6], "thread: path"))
             row = self._one(row[6]) if row[6] else None
         return out[::-1]
 
-    def children(self, uid: str) -> List[StructHit]:
-        rows = self.con.execute(f"SELECT {self._COLS} FROM struct_units u WHERE u.parent_unit_id = ?"
-                                " ORDER BY u.ts, u.message_unit_id", (self._one(uid)[0],)).fetchall()
+    def children(self, uid: str, *, role: Optional[str] = None) -> List[StructHit]:
+        clause, params = _role_clause(role)
+        rows = self.con.execute(f"SELECT {self._COLS} FROM struct_units u WHERE u.parent_unit_id = ?{clause}"
+                                " ORDER BY u.ts, u.message_unit_id", [self._one(uid)[0], *params]).fetchall()
         return self._hits(rows, "thread: child")
 
-    def siblings(self, uid: str) -> List[StructHit]:
+    def siblings(self, uid: str, *, role: Optional[str] = None) -> List[StructHit]:
         """Other children of the same parent unit (alternate branches); none for a root unit."""
+        clause, params = _role_clause(role)
         parent = self._one(uid)[6]
         if parent is None:
             return []
         rows = self.con.execute(f"SELECT {self._COLS} FROM struct_units u WHERE u.parent_unit_id = ?"
-                                " AND u.message_unit_id != ? ORDER BY u.ts, u.message_unit_id",
-                                (parent, uid)).fetchall()
+                                f" AND u.message_unit_id != ?{clause} ORDER BY u.ts, u.message_unit_id",
+                                [parent, uid, *params]).fetchall()
         return self._hits(rows, "thread: sibling")
