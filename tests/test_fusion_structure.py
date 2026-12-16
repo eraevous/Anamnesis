@@ -70,6 +70,16 @@ class FusionStructureTests(unittest.TestCase):
         self.assertEqual([h.message_unit_id for h in hits], [uid("c_spring", "s2b")])
         self.assertEqual(self.search("zzzunmatched", link=("ref", "example-org/garden#9"), active_only=True), [])
 
+    def test_specific_period_is_applied_before_the_depth_cap(self):
+        # Copilot review of #45: out-of-window matches filling `depth` hid the only in-window match.
+        spring = parse_period("last spring", now=NOW)
+        lexical = [h.message_unit_id for h in hybrid_search(self.f.ix, "drafted OR booked OR lanes", depth=50)]
+        self.assertNotEqual(lexical[0], uid("c_spring", "s2"))  # an out-of-window match ranks first
+        hits = self.search("drafted OR booked OR lanes", period=spring, depth=1)
+        self.assertEqual([h.message_unit_id for h in hits], [uid("c_spring", "s2")])
+        hits = self.search("zzzunmatched", link=("pr", "example-org/garden#7"), period=spring, depth=1)
+        self.assertEqual([h.message_unit_id for h in hits], [uid("c_spring", "s2")])
+
     def test_cues_need_a_structure_index(self):
         with self.assertRaises(ValueError):
             hybrid_search(self.f.ix, "draft", period=parse_period("last spring", now=NOW))

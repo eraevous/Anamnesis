@@ -9,7 +9,8 @@ Reviewer guide:
 - The role partition applies to every index before ranking, never after fusion, so a user-only search
   can't let model text in through one of the indices.
 - Structural indices (step 3a part 1, `StructureIndex`) join through `structure=` (plan §2.5):
-  - `period=` a specific `Period` ("in March 2026") is a **filter** on every index: a unit is kept only if
+  - `period=` a specific `Period` ("in March 2026") is a **filter** on every index, applied before its
+    `depth` cap (an index is read deeper until `depth` hits pass or it runs out): a unit is kept only if
     its time is in the window; a unit with no known time is dropped, since unknown is not "in March".
   - a fuzzy `Period` ("around last spring") is a **rank signal**: a `time` ranking (in the window first,
     then by distance into the margin) joins the fusion, but only over units a content index (lexical,
@@ -66,36 +67,57 @@ def hybrid_search(index: MessageIndex, query: str, *, embedder: Optional[Embedde
                   active_only: bool = False, depth: int = 50, structure: Optional[StructureIndex] = None,
                   period: Optional[Period] = None, link: Optional[Tuple[str, str]] = None) -> List[FusedHit]:
     """Lexical, plus semantic when `embedder` is given, plus the structural cues, fused by RRF.
-    `depth` hits are taken from each index before any time filter."""
+    Each index contributes up to `depth` hits; a specific period is applied before that cap."""
     role_filter(role)  # validate early
     if (period is not None or link is not None) and structure is None:
         raise ValueError("period= and link= need structure= (a StructureIndex over the same index)")
+    depth = int(depth)
+    specific = period is not None and not period.fuzzy
+
+    def in_window(hits, uid_of):
+        if not specific:
+            return list(hits)
+        times = structure.times(uid_of(h) for h in hits)
+        return [h for h in hits if times.get(uid_of(h)) is not None
+                and period.start <= times[uid_of(h)] < period.end]
+
+    def take(fetch, uid_of):
+        """Up to `depth` hits that pass the period filter. Fetches deeper until enough pass or the index
+        runs out, so out-of-window matches can't crowd out the in-window ones."""
+        n = depth
+        while True:
+            hits = fetch(n)
+            kept = in_window(hits, uid_of)
+            if len(kept) >= depth or len(hits) < n or not specific:
+                return kept[:depth]
+            n *= 4
+
     rankings: Dict[str, List[str]] = {}
     meta: Dict[str, tuple] = {}
     why: Dict[str, Dict[str, str]] = {}
-    lexical = index.search(query, limit=depth, active_only=active_only, highlight=False, role=role)
+    lexical = take(lambda n: index.search(query, limit=n, active_only=active_only, highlight=False, role=role),
+                   lambda h: h.message_unit_id)
     rankings["lexical"] = [h.message_unit_id for h in lexical]
     for h in lexical:
         meta.setdefault(h.message_unit_id, (h.conversation_id, h.title, h.branch_status, h.author_role, None))
     if embedder is not None:
         vix = vectors or VectorIndex(index)
-        semantic = vix.search(query, embedder, limit=depth, role=role, active_only=active_only)
+        semantic = take(lambda n: vix.search(query, embedder, limit=n, role=role, active_only=active_only),
+                        lambda h: h.message_unit_id)
         rankings["semantic"] = [h.message_unit_id for h in semantic]
         for h in semantic:
             meta[h.message_unit_id] = (h.conversation_id, h.title, h.branch_status, h.author_role, h.text)
     if link is not None:
         kind, value = link
-        found = [h for h, _k, _v in structure.links(kind=kind, value=value, role=role)
-                 if not active_only or h.branch_status == "active"][: int(depth)]
+        every = [h for h, _k, _v in structure.links(kind=kind, value=value, role=role)
+                 if not active_only or h.branch_status == "active"]
+        found = in_window(every, lambda h: h.message_unit_id)[:depth]
         rankings["link"] = [h.message_unit_id for h in found]
         for h in found:
             meta.setdefault(h.message_unit_id, (h.conversation_id, h.title, h.branch_status, h.author_role, None))
             why.setdefault(h.message_unit_id, {})["link"] = h.why
-    if period is not None and not period.fuzzy:
-        times = structure.times(meta)
-        inside = {u for u, ts in times.items() if ts is not None and period.start <= ts < period.end}
-        rankings = {name: [u for u in ids if u in inside] for name, ids in rankings.items()}
-        for u in inside:
+    if specific:
+        for u in meta:  # every hit kept so far is in the window
             why.setdefault(u, {})["time"] = f"time: {period.label}"
     elif period is not None:
         lo, hi = period.widened()
