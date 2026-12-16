@@ -35,8 +35,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from .answer import printable
 from .embedder import Embedder
 from .fusion import hybrid_search
-from .index import MessageIndex
-from .structure import _FILE, _REF, _URL, Period, StructureIndex, extract_links, parse_period
+from .index import STOPWORDS, MessageIndex, query_terms
+from .structure import _FILE, _HEDGES, _REF, _URL, Period, StructureIndex, extract_links, parse_period
 from .units import BranchStatus
 from .vectors import VectorIndex
 
@@ -117,22 +117,48 @@ class Recall:
                 "found": self.found, "candidates": [c.to_dict() for c in self.candidates]}
 
     def render(self, *, width: int = 400) -> str:
-        lines = [f"Cue: {printable(self.cue)}"]
-        lines += [f"  read as: {printable(n)}" for n in self.facets.notes]
-        lines += [f"  then: {printable(f)}" for f in self.follow_ups]
+        lines = [f"Cue: {_inline(self.cue)}"]
+        lines += [f"  read as: {_inline(n)}" for n in self.facets.notes]
+        lines += [f"  then: {_inline(f)}" for f in self.follow_ups]
         if not self.found:
             lines.append("Nothing in this memory matches that cue.")
             return "\n".join(lines)
         lines.append(DATA_NOTICE)
         for n, c in enumerate(self.candidates, 1):
             when = c.time[:10] if c.time else "time unknown"
-            branch = "" if c.branch_status == BranchStatus.ACTIVE.value else f", {printable(c.branch_status)} branch"
-            lines.append(f"[{n}] {printable(c.author_role)} in \"{printable(c.title)}\", {when}{branch}")
-            lines.append(f"    source {printable(c.message_unit_id)}")
-            lines.append(f"    why: {printable('; '.join(c.matched))}")
-            quote = c.quote if len(c.quote) <= width else c.quote[: width - 1] + "…"
+            branch = "" if c.branch_status == BranchStatus.ACTIVE.value else f", {_inline(c.branch_status)} branch"
+            lines.append(f"[{n}] {_inline(c.author_role)} in \"{_inline(c.title)}\", {_inline(when)}{branch}")
+            lines.append(f"    source {_inline(c.message_unit_id)}")
+            lines.append(f"    why: {_inline('; '.join(c.matched))}")
+            quote = _excerpt(c.quote, self.facets.query, width)
             lines += [f"    > {printable(q)}" for q in (quote.splitlines() or [""])]
         return "\n".join(lines)
+
+
+_LINE_BREAKS = {"\n": "\\n", "\t": "\\t", "\u2028": "\\u2028", "\u2029": "\\u2029",
+                "\x0b": "\\x0b", "\x0c": "\\x0c", "\x1c": "\\x1c", "\x1d": "\\x1d", "\x1e": "\\x1e"}
+
+
+def _inline(text: str) -> str:
+    """`printable`, and on one line: a title or id from the archive can't start a line of its own, so it
+    can't print outside the quoted-record boundary. Every character `str.splitlines` breaks on is escaped."""
+    return "".join(_LINE_BREAKS.get(ch, ch) for ch in printable(text))
+
+
+def _excerpt(text: str, query: str, width: int) -> str:
+    """`text` cut to about `width` characters around the first query word it contains (its opening when
+    none is found), with "…" where it is cut."""
+    if len(text) <= width:
+        return text
+    folded = text.casefold()
+    words = [w for w in query_terms(query) if w.lower() not in STOPWORDS] or query_terms(query)
+    found = [i for i in (folded.find(w.casefold()) for w in words) if i >= 0]
+    start = max(0, min(found) - width // 3) if found else 0
+    start = min(start, len(text) - (width - 2))
+    if start <= 0:
+        return text[: width - 1] + "…"
+    end = start + width - 2
+    return "…" + text[start:end] + ("…" if end < len(text) else "")
 
 
 def _iso(ts: Optional[float]) -> Optional[str]:
@@ -156,6 +182,8 @@ def split_cue(cue: str, *, now: datetime, structure: Optional[StructureIndex] = 
     notes: List[str] = []
     rest = cue
     period = parse_period(cue, now=now)
+    if period is not None and period.fuzzy and "ago" not in period.label and not _hedges_time(cue, period.label):
+        period = Period(period.start, period.end, False, period.label)  # "about" was the topic, not the time
     if period is not None:
         rest = re.sub(re.escape(period.label), " ", rest, count=1, flags=re.I)
         notes.append(f"time: {period.label} ({'near, ranked by distance' if period.fuzzy else 'only within'})")
@@ -187,6 +215,21 @@ def split_cue(cue: str, *, now: datetime, structure: Optional[StructureIndex] = 
     query = " ".join(words)
     notes.append(f"words: {query}" if query else "words: none left after the cues above")
     return Facets(query, period, role, link, tuple(notes))
+
+
+def _hedges_time(cue: str, label: str) -> bool:
+    """Whether a hedge in `cue` applies to its time phrase. `parse_period` counts any hedge word, but
+    "about" is mostly topical ("something about lanes in April"): it counts only right before the time
+    phrase ("about last spring", "about in April"). Every other hedge ("around", "I think", "maybe",
+    "-ish", "or so") counts wherever it is, as a doubt about the whole memory."""
+    text = cue.lower()
+    at = text.find(label)
+    for m in _HEDGES.finditer(text):
+        if m.group(1) != "about":
+            return True
+        if at >= 0 and re.fullmatch(r"\s+(?:in\s+|during\s+)?", text[m.end():at]):
+            return True
+    return False
 
 
 def _speaker_reason(role: Optional[str]) -> List[str]:
