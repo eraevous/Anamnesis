@@ -1,5 +1,7 @@
 # Packaging for the engine (HO-ANA-20261118-6H0J item 4, cold test step 1: install Anamnesis).
 # Standard library only at run time: no dependencies are declared, and none may be added without a decision.
+# Optional extras (Zach, 2026-12-01 12:03 CT: "The semantic add-on install, add those."): the semantic index
+# works without them using any Embedder; they add local embedding models (anamnesis/embedders_local.py).
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
@@ -11,6 +13,10 @@ description = "Offline memory engine: branch-aware message units, FTS5 index, ci
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
+
+[project.optional-dependencies]
+semantic = ["wordllama", "numpy"]
+semantic-onnx = ["fastembed", "numpy"]
 
 [project.scripts]
 anamnesis = "anamnesis.cli:main"
