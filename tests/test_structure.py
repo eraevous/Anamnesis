@@ -229,3 +229,58 @@ class ReviewFindingTests(unittest.TestCase):
         self.assertEqual(depths[uid("c_long", "m0")], 0)
         self.assertEqual(depths[uid("c_long", "m11999")], 11999)
         self.assertLess(elapsed, 3.0)  # the quadratic walk took over 3 s here at 12000 units; the linear one well under 1 s
+
+
+class CopilotFindingTests(unittest.TestCase):
+    """Copilot findings on #31 (2026-12-16 15:34Z)."""
+
+    def test_naive_iso_timestamp_is_utc_whatever_the_host_zone(self):
+        import os
+        import time
+        from anamnesis.structure import _ts
+        old = os.environ.get("TZ")
+        try:
+            got = []
+            for zone in ("UTC", "America/New_York", "Pacific/Kiritimati"):
+                os.environ["TZ"] = zone
+                time.tzset()
+                got.append(_ts("2026-12-01T00:00:00"))
+        finally:
+            if old is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old
+            time.tzset()
+        self.assertEqual(set(got), {datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()})
+
+    def test_balanced_url_brackets_are_kept(self):
+        wiki = "https://en.wikipedia.org/wiki/Python_(programming_language)"
+        self.assertIn(("url", wiki), extract_links(f"see {wiki}."))
+        self.assertIn(("url", "http://[::1]"), extract_links("try http://[::1] now"))
+        self.assertIn(("url", "https://example.com/a"), extract_links("(see https://example.com/a)"))
+        self.assertIn(("url", wiki), extract_links(f"(see {wiki})"))
+
+    def test_fall_as_a_verb_is_not_autumn(self):
+        june = parse_period("we made it fall back to lexical search in June", now=NOW)
+        self.assertEqual(june.label, "june")
+        self.assertIsNone(parse_period("fall back to lexical search", now=NOW))
+        self.assertEqual(parse_period("in the fall", now=NOW).label, "fall")
+        self.assertEqual(parse_period("last fall", now=NOW).label, "last fall")
+        self.assertEqual(parse_period("fall 2025", now=NOW).label, "fall 2025")
+
+    def test_thread_queries_take_the_speaker_partition(self):
+        f = Fixture()
+        try:
+            sx, s3 = f.sx, uid("c_spring", "s3")
+            self.assertEqual([h.message_unit_id for h in sx.path(s3, role="user")],
+                             [uid("c_spring", "s1"), s3])  # walks through the assistant's s2
+            self.assertEqual([h.message_unit_id for h in sx.path(s3, role="reply")], [uid("c_spring", "s2")])
+            self.assertEqual(sx.children(uid("c_spring", "s2"), role="reply"), [])
+            self.assertEqual([h.message_unit_id for h in sx.children(uid("c_spring", "s2"), role="user")], [s3])
+            self.assertEqual([h.message_unit_id for h in sx.siblings(uid("c_spring", "s2"), role="reply")],
+                             [uid("c_spring", "s2b")])
+            self.assertEqual(sx.siblings(uid("c_spring", "s2"), role="user"), [])
+            with self.assertRaises(ValueError):
+                sx.children(s3, role="system")
+        finally:
+            f.close()
