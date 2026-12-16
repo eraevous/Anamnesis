@@ -77,6 +77,17 @@ properties; they do **not** score retrieval or establish that the expected answe
   platform and model.
 - `index.py`: a message-level SQLite FTS5 index; hits name their unit and its branch.
 - `embedder.py`: the `Embedder` interface (`model_id`, `dim`, `embed`) and a non-semantic hashing stand-in.
+- `vectors.py`: an optional semantic index: one float32 vector per unit, in the same SQLite file, with
+  `model_id` and `dim` on every row. `role="user"` or `"reply"` searches one speaker only.
+- `fusion.py`: `hybrid_search` fuses lexical and semantic rankings by reciprocal rank fusion; each hit
+  lists the indices that found it and its rank in each. With no embedder it is lexical only.
+  With `structure=` (a `StructureIndex`), a specific `period=` filters every index, a fuzzy one boosts
+  hits a content index already found (never adds a time-only hit), and `link=(kind, value)` adds
+  the units that mention that link; each hit's `why` says why it matched.
+- `embedders_local.py`: optional local models, loaded on demand: WordLlama (`pip install
+  'anamnesis[semantic]'`, weights in the wheel, works offline) and an ONNX sentence model through
+  fastembed (`'anamnesis[semantic-onnx]'`, downloads its model on first use). Nothing else in the
+  engine needs them.
 - `answer.py`: `ingest` exports into an index and `ask` a question. The answer is extractive: each line
   quotes one unit and names its id, speaker, conversation and branch; the active path is searched first,
   alternates only when it has no hit (labelled as not the chosen reply); no hit means no answer.
@@ -96,6 +107,18 @@ with MessageIndex() as ix:
     print(ask(ix, "what did I call emergent routing?").render())
 ```
 
+```python
+from anamnesis import MessageIndex, VectorIndex, bundles_from_export, hybrid_search
+from anamnesis.embedders_local import load_embedder   # needs anamnesis[semantic]
+bundles = bundles_from_export("fixtures/F-00/conversation.json")
+with MessageIndex() as ix:
+    ix.add(bundles)
+    emb = load_embedder("wordllama")
+    VectorIndex(ix).add(bundles, emb)
+    for hit in hybrid_search(ix, "what did I call emergent routing?", embedder=emb, role="user"):
+        print(hit.message_unit_id, hit.found_by)   # e.g. {'lexical': 1, 'semantic': 2}
+```
+
 The engine's tests use synthetic data only.
 
 ## Instances
@@ -109,7 +132,14 @@ python3 -m anamnesis init ~/demo --demo      # a demo instance from the syntheti
 python3 -m anamnesis check ~/memory          # validate the manifest
 python3 -m anamnesis ingest ~/memory ~/Downloads/chatgpt-export.zip   # import an export, build the index
 python3 -m anamnesis ask ~/memory "what did we decide about backups?"  # quoted, cited answer
+python3 -m anamnesis recall ~/memory "I think I said something about backups last spring"  # candidates, each with why
 ```
+
+`recall` (memory-agent step 4, first slice) splits a half-memory into facets by rule: a time phrase
+(a filter when plain, a rank signal when hedged), a speaker ("I said" / "you suggested"), a PR, repo, URL
+or file, and the remaining words. Each candidate is quoted with its source and the reasons it matched;
+quoted text is printed only on `> ` lines under a notice that it is data, not instructions. In code,
+`narrow(result, "the later one")` or `"not the garden one"` refines a result without searching again.
 
 `pip install .` from a checkout installs the same commands as `anamnesis ...` (no dependencies).
 `ingest` copies each export into `sources/imported/` (named by its SHA-256, so exports that share

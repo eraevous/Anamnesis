@@ -68,6 +68,17 @@ class ImportTests(unittest.TestCase):
             for mod in re.findall(r"^\s*(?:from|import)\s+([A-Za-z_]\w*)", path.read_text(), re.M):
                 self.assertIn(mod, allowed, f"{path.name} imports {mod}")
 
+    # Optional extras (plan step 2): third-party names may appear only here, through importlib, on demand.
+    OPTIONAL_MODULES = {"embedders_local.py": {"wordllama", "fastembed"}, "vectors.py": {"numpy"}}
+
+    def test_third_party_names_only_in_the_optional_modules(self):
+        names = {"wordllama", "fastembed", "numpy", "openai", "torch", "tiktoken", "sentence_transformers"}
+        for path in (ROOT / "anamnesis").glob("*.py"):
+            found = set(re.findall(r"import_module\(\s*['\"]([A-Za-z_]\w*)", path.read_text()))
+            found |= {m for m in names if re.search(rf"_require\(\s*['\"]{m}['\"]", path.read_text())}
+            self.assertLessEqual(found & names, self.OPTIONAL_MODULES.get(path.name, set()),
+                                 f"{path.name} loads {sorted(found & names)}")
+
 
 class UnitTests(unittest.TestCase):
     """Requirements: R-SEG-1, R-SEG-2 (implementer mapping)."""
