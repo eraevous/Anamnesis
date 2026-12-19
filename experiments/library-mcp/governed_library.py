@@ -64,6 +64,7 @@ class State:
     by_object: dict[str, Revision] = field(default_factory=dict)
     withdrawn: dict[str, dict] = field(default_factory=dict)
     superseded_by: dict[str, str] = field(default_factory=dict)
+    policies: dict[str, tuple[int, bool, bool]] = field(default_factory=dict)  # object -> policy, for this read only
 
 
 class Library:
@@ -224,6 +225,8 @@ class Reader:
 
     def _policy(self, now: State, rev: Revision) -> tuple[int, bool, bool]:
         """(level, local_only, withheld) for a revision, under today's rules even when an old version is read."""
+        if rev.object in now.policies:  # a state is rebuilt on every call, so this never outlives a withdrawal
+            return now.policies[rev.object]
         level, local, gone = LEVELS.index(rev.event["level"]), rev.event["local_only"], rev.item in now.withdrawn
         rules = []
         latest = now.revisions[rev.item][-1]
@@ -235,6 +238,7 @@ class Reader:
             rules.append((0 if released else s_level, False if released else s_local, s_gone))
         for r_level, r_local, r_gone in rules:
             level, local, gone = max(level, r_level), local or r_local, gone or r_gone
+        now.policies[rev.object] = level, local, gone
         return level, local, gone
 
     def _may_list(self, now: State, rev: Revision) -> bool:

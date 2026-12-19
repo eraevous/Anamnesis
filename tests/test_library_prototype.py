@@ -134,6 +134,16 @@ class LibraryPrototype(unittest.TestCase):
         with self.assertRaises(gl.LibraryError):
             self.stranger.get("watering-rule-1")
 
+    def test_shared_sources_are_judged_once_per_read(self):
+        names = ["watering-rule-1", "watering-rule-2"]
+        for n in range(40):  # each from the two before it: without sharing, the work doubles every step or so
+            names.append(f"mix-{n}")
+            self.lib.admit(names[-1], "x", title="x", level="public", derived_from=tuple(names[-3:-1]), **BY)
+        calls, judge = [], self.owner._policy
+        self.owner._policy = lambda now, rev: calls.append(1) or judge(now, rev)
+        self.owner.list()
+        self.assertLess(len(calls), 2000)
+
     def test_a_hidden_successor_is_signalled_but_never_named(self):
         self.lib.admit("rule-3", "hidden text", title="hidden title", level="private",
                        supersedes="watering-rule-2", **BY)
