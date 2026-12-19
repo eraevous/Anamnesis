@@ -21,7 +21,7 @@ The instance folder also has a shelf called `library/`, for finished pieces the 
 | Admit | An admitter adds an item with a title, a sensitivity level and a basis ("why is this here, on whose word"). The text is stored under an id computed from the text and a random value. A line is added to an append-only ledger. |
 | Serve | One process serves one library to one named reader, over stdio, read-only. |
 
-Each result carries the library's version, whether the text is original or derived, who admitted it, and a fixed line saying that it grants no permission.
+Each result carries the library's version, when it was read, whether the text is original or derived, who admitted it, and a fixed line saying that it grants no permission.
 
 ## 3. The rules
 
@@ -36,19 +36,24 @@ Each result carries the library's version, whether the text is original or deriv
 **Derived items.** A summary lists the exact revisions it came from.
 - It is as restricted as its most restricted source, unless an admitter records why it may be released.
 - It is flagged when a source gets a new revision or is superseded.
-- It is withheld when a source is withdrawn.
+- It is withheld, title included, when a source is withdrawn.
 
 **Superseded items** stay readable, are marked, name their successor and rank after it.
+
+**Hidden causes still show as a warning.** If a reader can see an item, it is told when that item is superseded, has a changed source or has sources not shown, even when the cause is hidden from it. The cause is never named. This gives away that something hidden exists. The alternative is worse for a memory: an outdated rule that looks current (call 5).
 
 **Forgetting beats history.** Once an item is withdrawn, no version returns its text. Its citations land on a marker that gives the date and says whether the text was erased. *Erase* also deletes the text. The stored id can't be used to confirm a guess at what was erased, because it was computed with a random value that is deleted with the text.
 
 **Review of a change.** For a library in git, the pull request is the review: the ledger line shows who admitted what and why, and a check can refuse a changed earlier line. For a local library the ledger is the record, and no one else reviews it.
 
+**No empty promises.** If a library's settings hold a key the code doesn't enforce, it refuses to open.
+
 ### What these rules can't do
 
 - **Names aren't proof.** On stdio, "reader" and "admitted by" are configuration. Anyone who can start the server can open the folder. Separating readers who don't trust each other needs a networked server with sign-in. That is out of scope here, and real records stay off hosted servers until their own gates pass (DEC-227).
-- **Erasing has edges.** Git history, backups, copies a reader already has, and the ledger's title for the item all survive. A library that promises erasure must not keep its texts in git. A summary of an erased source is withheld, but its text stays on disk until someone erases it too.
+- **Erasing has edges.** Git history, backups, copies a reader already has, and the ledger's title for the item all survive. A library that promises erasure must not keep its texts in git. A summary of an erased source is withheld, but its text stays on disk until someone erases it too. The owner can list everything an item fed.
 - **The version number shows activity.** A reader can tell that hidden items were added, though not what they are.
+- **A result goes out of date.** "Current" is true at the time it was read. Before acting on a decision, look it up again at its source.
 
 ## 4. relay-kit's server: absorb, wrap or sit beside it?
 
@@ -127,5 +132,6 @@ Weakest assumption: that one server per reader is enough. It holds for one perso
 | 2. Beside relay-kit's server, on Telosmith's shell? | Yes | Anamnesis serves libraries; relay-kit's server gets no new features for this | relay-kit's server keeps working; DEC-177 stands | Until step 3 |
 | 3. Telosmith as an optional extra, needed only to serve? | Yes | `pip install anamnesis[serve]` would install Telosmith | The core still has no dependencies | Until step 3 |
 | 4. Which real library comes first? | A public corpus, then a thread archive | The archive would need your separate yes, because it is private | No real data is touched before then | Until step 5 |
+| 5. Tell a reader when something hidden affects an item it can see? | Yes | Readers learn that a hidden item exists, never which | Hidden names and text stay hidden | Until step 2 |
 
 QAT: stress-test (installed skill) on this design: the hosted-model rule and the drop condition came from it. truth-weight (installed skill) on §4: scores are in the private handoff output.

@@ -13,7 +13,9 @@ Reviewer guide:
   ledger that can't be used to confirm a guess at the text.
 - `_policy` decides every read. A derived item takes the strictest rule among its sources, unless an admitter recorded
   a `release_basis`. It is withheld once any source is withdrawn.
-- Something a reader may not list gets the same answer as something that doesn't exist.
+- Something a reader may not list gets the same answer as something that doesn't exist. One exception, on purpose: an
+  item the reader can see still says it is superseded, has a changed source, or has sources not shown, even when the
+  cause is hidden. The cause is never named. Design note §3, owner's call 5.
 - The reader is a name chosen when the server starts. That is configuration, not authentication: whoever can start
   the process can read the folder anyway. Names in `by` are claims too.
 - Not handled: two writers at once, very large libraries (everything is re-read on each call), hiding how many events
@@ -72,7 +74,10 @@ class Library:
             self.config = json.loads((self.root / "library.json").read_text(encoding="utf-8"))
             assert self.config["schema"] == "anamnesis.library.v0"
             assert isinstance(self.config["admitters"], list)
+            # A setting this code doesn't enforce is refused, so library.json can't promise more than the code does.
+            assert set(self.config) == {"schema", "id", "purpose", "owner", "admitters", "readers"}
             for rule in self.config["readers"].values():
+                assert set(rule) == {"list", "retrieve", "hosted_model"}
                 assert rule["list"] in LEVELS and rule["retrieve"] in LEVELS
                 assert LEVELS.index(rule["retrieve"]) <= LEVELS.index(rule["list"])
                 assert isinstance(rule["hosted_model"], bool)
@@ -154,6 +159,11 @@ class Library:
             "class": "derived" if derived_from else "original", "local_only": local_only, "by": by, "basis": basis,
             "sources": [state.revisions[s][-1].object for s in derived_from], "supersedes": supersedes,
             "release_basis": release_basis})
+
+    def fed(self, item: str) -> list[str]:
+        """Every item derived from this one, directly or through another: what to check when it is withdrawn."""
+        state = self.at()[1]
+        return sorted(i for i in state.revisions if i != item and item in self._ancestors(state, i))
 
     def _ancestors(self, state: State, item: str) -> set[str]:
         found, todo = set(), [item]
@@ -248,6 +258,8 @@ class Reader:
         if rev.item in now.withdrawn:  # a tombstone: enough for a citation to land on, and no more
             w = now.withdrawn[rev.item]
             return {**card, "withdrawn_at": w["at"], "erased": w["erased"]}
+        if self._policy(now, rev)[2]:  # its title may repeat the withdrawn source, so it goes too
+            return card
         newer = now.superseded_by.get(rev.item)
         visible = lambda item: self._may_list(now, now.revisions[item][-1])  # noqa: E731
         sources = [now.by_object[o] for o in e["sources"]]
@@ -255,7 +267,7 @@ class Reader:
         card.update(title=e["title"], admitted_at=e["at"], latest_revision=now.revisions[rev.item][-1] is rev,
                     superseded=newer is not None, superseded_by=newer if newer and visible(newer) else None)
         if sources:
-            card.update(derived_from=[s.item for s in shown], derived_from_hidden=len(sources) - len(shown),
+            card.update(derived_from=[s.item for s in shown], derived_from_complete=len(shown) == len(sources),
                         sources_changed=any(now.revisions[s.item][-1] is not s or s.item in now.superseded_by
                                             for s in sources))
         if refusal is None:
@@ -264,7 +276,7 @@ class Reader:
 
     def _envelope(self, version: str, **body) -> dict:
         return {"library": self.lib.config["id"], "version": version, "reader": self.name,
-                "authority": AUTHORITY, **body}
+                "read_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "authority": AUTHORITY, **body}
 
     # ---- the tools ----
     def describe(self) -> dict:

@@ -84,7 +84,7 @@ class LibraryPrototype(unittest.TestCase):
         self.lib.admit("garden-public", "Every second day.", title="Public summary", level="public",
                        derived_from=("watering-rule-2", "neighbour-note"), release_basis="owner read it", **BY)
         card = self.stranger.get("garden-public")["item"]
-        self.assertEqual((card["derived_from"], card["derived_from_hidden"]), (["watering-rule-2"], 1))
+        self.assertEqual((card["derived_from"], card["derived_from_complete"]), (["watering-rule-2"], False))
         self.assertNotIn("neighbour", json.dumps(card))
 
     def test_a_summary_says_when_its_source_has_changed(self):
@@ -97,7 +97,9 @@ class LibraryPrototype(unittest.TestCase):
         got = self.owner.get(ref)
         self.assertEqual((got["passages"], got["item"]["erased"]), ([], True))
         self.assertNotIn("title", got["item"])
-        self.assertEqual(self.owner.get("garden-summary")["passages"], [])
+        summary = self.owner.get("garden-summary")
+        self.assertEqual(summary["passages"], [])
+        self.assertNotIn("title", summary["item"])  # a title can repeat the source
         self.assertNotIn("not to water before seven", "".join(
             p.read_text(encoding="utf-8") for p in self.lib.root.rglob("*") if p.is_file()))
 
@@ -126,9 +128,28 @@ class LibraryPrototype(unittest.TestCase):
         with self.assertRaises(gl.LibraryError):
             self.stranger.get("watering-rule-1")
 
+    def test_a_hidden_successor_is_signalled_but_never_named(self):
+        self.lib.admit("rule-3", "hidden text", title="hidden title", level="private",
+                       supersedes="watering-rule-2", **BY)
+        card = self.stranger.get("watering-rule-2")["item"]
+        self.assertEqual((card["superseded"], card["superseded_by"]), (True, None))
+        self.assertNotIn("rule-3", json.dumps(self.stranger.list()))
+
+    def test_the_owner_can_ask_what_an_item_fed(self):
+        self.assertEqual(self.lib.fed("neighbour-note"), ["garden-summary"])
+        self.assertEqual(self.lib.fed("garden-summary"), [])
+
+    def test_a_setting_the_code_does_not_enforce_is_refused(self):
+        path = self.lib.root / "library.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**config, "sealed": ["neighbour-note"]}), encoding="utf-8")
+        with self.assertRaises(gl.LibraryError):
+            gl.Library(self.lib.root)
+
     def test_every_result_says_it_grants_nothing(self):
         for result in (self.lane.describe(), self.lane.list(), self.lane.search("water"), self.lane.get("watering-rule-1")):
             self.assertTrue(result["authority"].startswith("none:"))
+            self.assertIn("read_at", result)
 
 
 if __name__ == "__main__":
