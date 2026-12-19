@@ -160,6 +160,8 @@ fixture tests is not evidence that a memory system can recover or interpret real
 - [Living memory and a memory network](docs/design/living-memory-and-memory-network.md): the broader
   direction, including the overlapping message pairs called *Cells* and proposed memory revision work.
 - [The saga](docs/design/saga.md): a proposed narrative layer whose citations lead back to records.
+- [Libraries as records MCP servers](docs/design/libraries-as-mcp-servers.md): a proposal for governed,
+  versioned libraries, the list of knowledge operations, and a [synthetic prototype](experiments/library-mcp/README.md).
 - [Open questions](docs/design/open-questions-2026-11-10.md) and
   [index storage](docs/research/index-storage.md): what is still undecided.
 - [Purpose and status records](.aec/records.jsonl), with their [format explained here](.aec/README.md)
