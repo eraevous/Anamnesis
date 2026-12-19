@@ -78,18 +78,24 @@ class LibraryPrototype(unittest.TestCase):
     def test_a_summary_is_as_private_as_its_most_private_source(self):
         self.assertNotIn("garden-summary", self.items(self.lane))
         card = self.owner.get("garden-summary")["item"]
-        self.assertEqual((card["class"], card["derived_from"]), ("derived", ["watering-rule-2", "neighbour-note"]))
+        self.assertEqual(card["class"], "derived")
+        self.assertEqual([ref.split("/")[1] for ref in card["derived_from"]], ["watering-rule-2", "neighbour-note"])
 
     def test_a_released_summary_does_not_name_its_hidden_source(self):
         self.lib.admit("garden-public", "Every second day.", title="Public summary", level="public",
                        derived_from=("watering-rule-2", "neighbour-note"), release_basis="owner read it", **BY)
         card = self.stranger.get("garden-public")["item"]
-        self.assertEqual((card["derived_from"], card["derived_from_complete"]), (["watering-rule-2"], False))
+        self.assertEqual([ref.split("/")[1] for ref in card["derived_from"]], ["watering-rule-2"])
+        self.assertFalse(card["derived_from_complete"])
         self.assertNotIn("neighbour", json.dumps(card))
 
     def test_a_summary_says_when_its_source_has_changed(self):
         self.lib.admit("neighbour-note", "Any time is fine now.", title="A note from next door", level="private", **BY)
-        self.assertTrue(self.owner.get("garden-summary")["item"]["sources_changed"])
+        card = self.owner.get("garden-summary")["item"]
+        self.assertTrue(card["sources_changed"])
+        used = self.owner.get(card["derived_from"][1])  # still resolves to the revision the summary was made from
+        self.assertIn("before seven", used["passages"][0]["text"])
+        self.assertEqual(used["item"]["ref"], card["derived_from"][1])
 
     def test_withdrawal_reaches_every_version_and_every_summary(self):
         ref = f"demo@{self.lib.at()[0]}/neighbour-note"

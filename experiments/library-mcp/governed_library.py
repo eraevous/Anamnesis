@@ -55,6 +55,7 @@ class Revision:
     item: str
     object: str
     event: dict
+    version: str  # the library version that first held this revision
 
 
 @dataclass
@@ -110,11 +111,12 @@ class Library:
             if not m or int(m[1]) > len(lines) or self.version_of(lines[:int(m[1])]) != version:
                 raise LibraryError(NOT_FOUND)
             lines = lines[:int(m[1])]
-        state = State()
-        for raw in lines:
+        state, digest = State(), hashlib.sha256()
+        for n, raw in enumerate(lines, 1):
+            digest.update(raw)
             e = json.loads(raw)
             if e["event"] == "admit":
-                rev = Revision(e["item"], e["object"], e)
+                rev = Revision(e["item"], e["object"], e, f"{n}-{digest.hexdigest()[:16]}")
                 state.revisions.setdefault(e["item"], []).append(rev)
                 state.by_object[e["object"]] = rev
                 if e.get("supersedes"):
@@ -263,11 +265,11 @@ class Reader:
         newer = now.superseded_by.get(rev.item)
         visible = lambda item: self._may_list(now, now.revisions[item][-1])  # noqa: E731
         sources = [now.by_object[o] for o in e["sources"]]
-        shown = [s for s in sources if visible(s.item)]
+        shown = [s for s in sources if self._may_list(now, s)]
         card.update(title=e["title"], admitted_at=e["at"], latest_revision=now.revisions[rev.item][-1] is rev,
                     superseded=newer is not None, superseded_by=newer if newer and visible(newer) else None)
         if sources:
-            card.update(derived_from=[s.item for s in shown], derived_from_complete=len(shown) == len(sources),
+            card.update(derived_from=[f"{self.lib.config['id']}@{s.version}/{s.item}" for s in shown], derived_from_complete=len(shown) == len(sources),
                         sources_changed=any(now.revisions[s.item][-1] is not s or s.item in now.superseded_by
                                             for s in sources))
         if refusal is None:
